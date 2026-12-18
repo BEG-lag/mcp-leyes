@@ -21,7 +21,9 @@ from pathlib import Path
 from .articles import Anomalies, ParsedLaw, Section
 from .commits import CommitInfo
 
-SCHEMA_VERSION = "2"  # 2: corrections to the copy are no longer versions
+# 2: corrections to the copy are no longer versions. 3: labels such as "58-1" and "31-A-1",
+# and a digest that ignores the marks left in place of pictures.
+SCHEMA_VERSION = "3"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);

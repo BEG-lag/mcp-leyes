@@ -57,6 +57,7 @@ SUFFIX_WORDS = {
     "nonus": "nonies",
     "nonies": "nonies",
     "novies": "nonies",
+    "novenus": "nonies",
     "decimus": "decies",
     "decies": "decies",
     "undecies": "undecies",
@@ -64,12 +65,25 @@ SUFFIX_WORDS = {
     "terdecies": "terdecies",
     "quaterdecies": "quaterdecies",
     "quindecies": "quindecies",
+    "quinquiesdecies": "quindecies",
+    "sexdecies": "sexdecies",
+    "sexiesdecies": "sexdecies",
+    "septdecies": "septdecies",
+    "septiesdecies": "septdecies",
+    "octodecies": "octodecies",
+    "novodecies": "novodecies",
+    "vicies": "vicies",
 }
 
-_LABEL_RE = re.compile(r"^(?:art[ií]culos?|arts?)?\.?\s*(\d+)(.*)$", re.IGNORECASE | re.DOTALL)
+# "1,000" is how the Ordenanza General de la Armada writes its articles from 1000 on.
+_LABEL_RE = re.compile(
+    r"^(?:art[ií]culos?|arts?)?\.?\s*(\d{1,3},\d{3}(?!\d)|\d+)(.*)$", re.IGNORECASE | re.DOTALL
+)
+# "58-1" (LFPCA), not "133-135" typed as a range: the second number is always smaller.
+_NUMBER_SUFFIX_RE = re.compile(r"^-(\d{1,2})(?!\d)")
 # An ordinal mark right after the number: 1o., 3º, 2°. With a space before it, a
 # lone "o" is a letter suffix instead (the LGTOC has "Artículo 228 o.").
-_ORDINAL_RE = re.compile(r"^(?:[oº°ª]|\s+[º°ª])(?![A-Za-zÁÉÍÓÚáéíóúÑñ])\.?")
+_ORDINAL_RE = re.compile(r"^(?:/?[oº°ª]|\s+[º°ª])(?![A-Za-zÁÉÍÓÚáéíóúÑñ])\.?")
 _RANGE_RE = re.compile(r"^\s*\.?\s*(?:a|al|y)\s+(\d+)\s*(?:[oº°ª](?![A-Za-zñ]))?\.?", re.IGNORECASE)
 _TOKEN_SPLIT = re.compile(r"[\s.,;:\-–]+")
 
@@ -94,8 +108,11 @@ class ArticleRef:
     @property
     def display(self) -> str:
         parts = [str(self.number)]
-        for token in self.suffix:
-            parts.append(token.upper() if len(token) == 1 else token.capitalize())
+        suffix = self.suffix
+        if suffix and suffix[0].isdigit():
+            parts, suffix = [f"{self.number}-{suffix[0]}"], suffix[1:]
+        for token in suffix:
+            parts.append(token.upper() if len(token) == 1 or token == "ll" else token.capitalize())
         text = " ".join(parts)
         if self.last is not None:
             text += f" a {self.last}"
@@ -111,7 +128,7 @@ def parse_label(text: str) -> ArticleRef | None:
     m = _LABEL_RE.match(raw)
     if not m:
         return None
-    number = int(m[1])
+    number = int(m[1].replace(",", ""))
     rest = m[2]
     if om := _ORDINAL_RE.match(rest):
         rest = rest[om.end() :]
@@ -120,16 +137,19 @@ def parse_label(text: str) -> ArticleRef | None:
         last = int(rm[1])
         rest = rest[rm.end() :]
     suffix: list[str] = []
+    if (nm := _NUMBER_SUFFIX_RE.match(rest)) and int(nm[1]) < number:
+        suffix.append(nm[1])
+        rest = rest[nm.end() :]
     ignored = ""
     tokens = [t for t in _TOKEN_SPLIT.split(rest) if t]
     for i, token in enumerate(tokens):
         word = fold(token)
         if word in SUFFIX_WORDS:
             suffix.append(SUFFIX_WORDS[word])
-        elif len(word) == 1 and word.isalpha():
-            suffix.append(word)
-        elif word.isdigit() and suffix and suffix[-1] in SUFFIX_WORDS.values():
-            suffix.append(word)  # "bis 1", "Bis 2"
+        elif (len(word) == 1 and word.isalpha()) or (word == "ll" and not suffix):
+            suffix.append(word)  # "26-LL" (LIEPS) keeps the old letter
+        elif word.isdigit() and len(word) <= 2 and suffix and not suffix[-1].isdigit():
+            suffix.append(word)  # "bis 1", "Bis-2", "31-A-1" (LFD)
         else:
             ignored = " ".join(tokens[i:])
             break
@@ -276,12 +296,24 @@ def _fix_roman_labels(text: str) -> str:
     return _ROMAN_TYPO_RE.sub(fix, text)
 
 
+# Ley Aduanera and LFT: "l.", "ll." and "lll." for "I.", "II." and "III.", also fixed in the
+# current text only. After an item "k." the "l." is a letter.
+_ROMAN_ALL_LOWER_RE = re.compile(r"^l{1,3}(?=\.\s+[A-ZÁÉÍÓÚÑ])", re.MULTILINE)
+_ITEM_K_RE = re.compile(r"^k\s*[.)]", re.MULTILINE)
+# What leyes-mx writes where the .doc has a picture. Versions older than the mark lack it.
+_IMAGE_MARK_RE = re.compile(r"\[Imagen en el documento original:[^\]]*\]|\[imagen\]")
+
+
 def digest(text: str) -> str:
-    """Fingerprint of an article's text, insensitive to whitespace and to the "lV." typo.
+    """Fingerprint of an article's text, insensitive to whitespace, to the "lV." typo and
+    to the marks that leyes-mx leaves in place of pictures.
 
     Only for comparing versions: the text served is always the one in git.
     """
-    plain = normalize_space(_fix_roman_labels(text))
+    plain = _fix_roman_labels(text)
+    if not _ITEM_K_RE.search(plain):
+        plain = _ROMAN_ALL_LOWER_RE.sub(lambda m: m[0].replace("l", "I"), plain)
+    plain = normalize_space(_IMAGE_MARK_RE.sub("", plain))
     return hashlib.sha1(plain.encode("utf-8")).hexdigest()[:16]
 
 
@@ -441,6 +473,9 @@ def check_numbering(articles: list[Section]) -> Anomalies:
     previous: int | None = None
     for a in articles:
         if a.number is None:
+            continue
+        if a.last is not None and a.number in numbers:
+            # "Artículos 60 al 68. Se derogan.", a note after the articles themselves (LPERC).
             continue
         if a.key in seen:
             result.duplicates.append(normalize_space(a.label))
