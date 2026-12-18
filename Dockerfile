@@ -3,8 +3,8 @@
 # Container image for mcp-leyes, published to ghcr.io/beg-lag/mcp-leyes by
 # .github/workflows/release.yml and listed in the MCP Registry as an "oci" package.
 #
-#   docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.1                  # stdio
-#   docker run --rm -p 8000:8000 ghcr.io/beg-lag/mcp-leyes:1.0.1 \
+#   docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.2                  # stdio
+#   docker run --rm -p 8000:8000 ghcr.io/beg-lag/mcp-leyes:1.0.2 \
 #     --transport http --host 0.0.0.0 --port 8000                      # streamable HTTP
 #
 # The image carries a snapshot of leyes-mx (bare clone plus index, about 30 MB), so it

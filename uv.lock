@@ -599,7 +599,7 @@ wheels = [
 
 [[package]]
 name = "mcp-leyes"
-version = "1.0.1"
+version = "1.0.2"
 source = { editable = "." }
 dependencies = [
     { name = "fastmcp" },
