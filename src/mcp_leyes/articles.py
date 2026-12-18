@@ -50,6 +50,7 @@ SUFFIX_WORDS = {
     "quinquies": "quinquies",
     "sextus": "sexies",
     "sexies": "sexies",
+    "sexties": "sexies",  # LGDNNA 135
     "septimus": "septies",
     "septies": "septies",
     "octavus": "octies",
@@ -304,13 +305,33 @@ _ITEM_K_RE = re.compile(r"^k\s*[.)]", re.MULTILINE)
 _IMAGE_MARK_RE = re.compile(r"\[Imagen en el documento original:[^\]]*\]|\[imagen\]")
 
 
+# Older versions carry, after the last paragraph of some articles, the heading of the next
+# division ("TITULO ONCE / Autoridades del Trabajo...") or the dots of the decree ("ARTÍCULO
+# SEGUNDO.- ……"). leyes-mx now reads them as headings: the article did not change.
+_TRAILING_HEADING_RE = re.compile(
+    r"\n\n(?:T[IÍ]TULO|CAP[IÍ]TULO|SECCI[OÓ]N)[ \t]+[^\n.;:]{1,40}(?:\n\n[^\n]{1,250}){0,3}\s*\Z",
+    re.IGNORECASE,
+)
+_TRAILING_DOTS_RE = re.compile(
+    r"(?:\n\nART[IÍ]CULOS?[ \t]+[^\n\d]{3,90}?[.…]{1,}[ \t.…]*)+\s*\Z", re.IGNORECASE
+)
+
+
+def _without_trailing_headings(text: str) -> str:
+    cut = _TRAILING_DOTS_RE.search(text)
+    if cut and re.search(r"…|\.{4,}", cut[0]):
+        text = text[: cut.start()]
+    return _TRAILING_HEADING_RE.sub("", text)
+
+
 def digest(text: str) -> str:
     """Fingerprint of an article's text, insensitive to whitespace, to the "lV." typo and
-    to the marks that leyes-mx leaves in place of pictures.
+    to the marks that leyes-mx leaves in place of pictures. A heading left at the end of the
+    article by older versions does not count either.
 
     Only for comparing versions: the text served is always the one in git.
     """
-    plain = _fix_roman_labels(text)
+    plain = _fix_roman_labels(_without_trailing_headings(text))
     if not _ITEM_K_RE.search(plain):
         plain = _ROMAN_ALL_LOWER_RE.sub(lambda m: m[0].replace("l", "I"), plain)
     plain = normalize_space(_IMAGE_MARK_RE.sub("", plain))

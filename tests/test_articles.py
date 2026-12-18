@@ -183,6 +183,8 @@ def test_digest_ignores_a_lowercase_l_typed_as_a_roman_numeral() -> None:
         ("Artículo 270 Bis-1.", "270-bis-1", "270 Bis 1"),  # LCM
         ("Artículo 77 bis 35 A.", "77-bis-35-a", "77 Bis 35 A"),  # LGS
         ("Artículo 26-LL.", "26-ll", "26 LL"),  # LIEPS
+        ("Artículo 135 Sexties.", "135-sexies", "135 Sexies"),  # LGDNNA
+        ("Artículo 84 Sexíes.", "84-sexies", "84 Sexies"),  # LGV
         ("Artículo 78 Novodecies.", "78-novodecies", "78 Novodecies"),  # LAC
         ("Artículo 78 Quinquiesdecies.", "78-quindecies", "78 Quindecies"),
         ("ARTICULO 1/o BIS.", "1-bis", "1 Bis"),  # LOEFAM
@@ -218,3 +220,25 @@ def test_a_range_that_repeats_articles_is_not_an_anomaly() -> None:
         "## Artículos 1 al 2.\n\nSe derogan.\n\n## Artículo 3.\n\nTres.\n"
     )
     assert not check_numbering(law.articles)
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "TITULO ONCE\n\nAutoridades del Trabajo y Servicios Sociales",  # LFT 522
+        "TÍTULO ESPECIAL\n\nDel Juicio Oral Mercantil\n\n*Título adicionado DOF 27-01-2011*",
+        "Sección cuarta\n\nProcedimientos por infracciones a la ley",  # LFPC 122
+        "ARTÍCULO SEGUNDO.- ……….",  # LFCE 145
+        "ARTÍCULO SEGUNDO. ..........\n\nARTÍCULO TERCERO. ..........",
+    ],
+)
+def test_digest_ignores_headings_left_after_the_article(tail: str) -> None:
+    text = "La sentencia se notificará.\n\n*Artículo reformado DOF 25-01-2017*"
+    assert digest(f"{text}\n\n{tail}") == digest(text)
+
+
+def test_digest_sees_changes_in_the_last_paragraph() -> None:
+    text = "Se estará a lo siguiente:\n\nI. Uno.\n\nII. Dos."
+    assert digest(text) != digest(text + "\n\nIII. Tres.")
+    assert digest(text) != digest(text + "\n\nArtículo 5 de la Ley, en lo aplicable.")
+    assert digest(text) != digest(text + "\n\nTítulo oficial, o documento que lo sustituya.")
