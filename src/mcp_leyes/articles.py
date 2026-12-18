@@ -302,7 +302,13 @@ def _fix_roman_labels(text: str) -> str:
 _ROMAN_ALL_LOWER_RE = re.compile(r"^l{1,3}(?=\.\s+[A-ZÁÉÍÓÚÑ])", re.MULTILINE)
 _ITEM_K_RE = re.compile(r"^k\s*[.)]", re.MULTILINE)
 # What leyes-mx writes where the .doc has a picture. Versions older than the mark lack it.
-_IMAGE_MARK_RE = re.compile(r"\[Imagen en el documento original:[^\]]*\]|\[imagen\]")
+_IMAGE_MARK_RE = re.compile(
+    r"\[Imagen en el documento original:[^\]]*\]|\[imagen\]"
+    # The picture once transcribed by hand: being able to read it now is not a reform either.
+    # If a decree changes the table, its note "Párrafo reformado DOF..." changes too.
+    r"|<!-- imagen:[0-9a-f-]+ -->.*?<!-- /imagen -->",
+    re.DOTALL,
+)
 
 
 # Older versions carry, after the last paragraph of some articles, the heading of the next
