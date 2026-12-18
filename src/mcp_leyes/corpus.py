@@ -36,11 +36,11 @@ from .articles import (
     section_text,
     title_mentions,
 )
-from .commits import CommitInfo, Decree, parse_commit_message
+from .commits import Decree, parse_commit_message
 from .config import Settings
 from .dates import dmy, today_mx
 from .diffing import classify_change
-from .gitrepo import BareRepo, GitError, GitMissingError, git_executable
+from .gitrepo import BareRepo, GitError, GitMissingError, RawCommit, git_executable
 from .index import Index, SectionRow, VersionRow
 from .search import Query, parse_query, snippet
 from .textutil import fold, normalize_space, truncate
@@ -244,6 +244,53 @@ class Transitorios:
 # --------------------------------------------------------------------------
 
 
+@dataclass
+class _VersionSource:
+    """The commits behind one version of a law."""
+
+    slug: str
+    path: str
+    base: RawCommit  # the version: DOF date, decrees, message
+    corrections: list[RawCommit] = field(default_factory=list)  # oldest first
+
+    @property
+    def text(self) -> RawCommit:
+        """The commit whose text is served: the last correction, or the version itself."""
+        return self.corrections[-1] if self.corrections else self.base
+
+
+def _version_sources(
+    log_newest_first: list[RawCommit],
+) -> tuple[list[_VersionSource], set[tuple[str, str]]]:
+    """Versions of every law, and the commits that a later correction replaced.
+
+    A commit by a person is a correction of the copy. Its text takes the place of the
+    version before it, which keeps its DOF date: otherwise a typo fixed in December would
+    look like a reform published in December.
+    """
+    latest: dict[str, _VersionSource] = {}
+    sources: list[_VersionSource] = []
+    superseded: set[tuple[str, str]] = set()
+    for commit in reversed(log_newest_first):
+        for path, blob in commit.files.items():
+            m = _LAW_PATH.match(path)
+            if not m or path.endswith(".reformas.md"):
+                continue
+            slug = m[1]
+            previous = latest.get(slug)
+            if (
+                commit.is_correction
+                and previous is not None
+                and _ZERO_SHA not in (blob, previous.text.files[path])
+            ):
+                superseded.add((slug, previous.text.sha))
+                previous.corrections.append(commit)
+                continue
+            latest[slug] = _VersionSource(slug=slug, path=path, base=commit)
+            sources.append(latest[slug])
+    return sources, superseded
+
+
 class Corpus:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or Settings.from_env()
@@ -373,35 +420,35 @@ class Corpus:
             return 0
         known = index.known_commits()
         added = 0
-        current: set[tuple[str, str]] = set()
-        for commit in reversed(repo.log(["leyes"])):
-            info: CommitInfo | None = None
-            for path, blob in commit.files.items():
-                m = _LAW_PATH.match(path)
-                if not m or path.endswith(".reformas.md"):
-                    continue
-                slug = m[1]
-                current.add((slug, commit.sha))
-                if (slug, commit.sha) in known:
-                    continue
-                info = info or parse_commit_message(commit.message)
-                if blob == _ZERO_SHA:  # the law file was removed in this commit
-                    parsed, blob_id = None, None
-                else:
-                    parsed, blob_id = parse_law(repo.blob(blob)), blob
-                index.add_version(
-                    slug=slug,
-                    commit=commit.sha,
-                    blob=blob_id,
-                    dof_date=commit.dof_date,
-                    committed=commit.committer_date.isoformat(),
-                    author=commit.author,
-                    info=info,
-                    parsed=parsed,
-                )
-                added += 1
-        if index.prune(current):
+        sources, superseded = _version_sources(repo.log(["leyes"]))
+        for src in sources:
+            if (src.slug, src.text.sha) in known:
+                continue
+            blob = src.text.files[src.path]
+            if blob == _ZERO_SHA:  # the law file was removed in this commit
+                parsed, blob_id = None, None
+            else:
+                parsed, blob_id = parse_law(repo.blob(blob)), blob
+            info = parse_commit_message(src.base.message)
+            info.corrections = [
+                f"{c.subject} ({dmy(c.author_date.date())}, commit {c.sha[:7]})"
+                for c in src.corrections
+            ]
+            index.add_version(
+                slug=src.slug,
+                commit=src.text.sha,
+                blob=blob_id,
+                dof_date=src.base.dof_date,
+                committed=src.base.committer_date.isoformat(),
+                author=src.base.author,
+                info=info,
+                parsed=parsed,
+            )
+            added += 1
+        current = {(src.slug, src.text.sha) for src in sources}
+        if known - current - superseded:
             log.warning("mcp-leyes: the source history was rewritten; dropped stale versions")
+        index.prune(current)
         catalog = repo.show("HEAD", "catalog.yml")
         indice = repo.show("HEAD", "data/indice.json")
         index.set_meta(

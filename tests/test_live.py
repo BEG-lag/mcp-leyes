@@ -41,6 +41,14 @@ def test_catalog_and_history_size(real: Corpus) -> None:
     assert laws["lagra"].first_version == date(1993, 7, 9)
 
 
+def test_corrections_of_the_copy_are_not_reforms(real: Corpus) -> None:
+    """LFT, LISR and LIH were fixed by hand in December 2026, with no reform that month."""
+    for slug, day in (("lft", date(2026, 12, 17)), ("lisr", date(2026, 12, 14))):
+        versions = real.versions(real.resolve_law(slug))
+        assert day not in [v.dof_date for v in versions]
+        assert any(v.info.corrections for v in versions)
+
+
 def test_known_numbering_anomalies_are_detected(real: Corpus) -> None:
     """leyes-mx documents 14 archived versions with numbering anomalies from the source."""
     anomalous = [

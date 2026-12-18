@@ -23,6 +23,10 @@ GIT_INSTALL_HELP = (
 )
 
 # Commit records: \x1e starts a commit, \x1f separates fields; --raw lines follow.
+# leyes-mx signs the commits that are versions of a law with this author. Any other author
+# that touches a law is fixing the copy (a parser bug, a typo), not publishing a reform.
+DOF_AUTHOR = "Diario Oficial"
+
 _LOG_FORMAT = "%x1e%H%x1f%aI%x1f%an%x1f%cI%x1f%B%x1f"
 
 
@@ -99,6 +103,11 @@ class RawCommit:
     def dof_date(self) -> date:
         # leyes-mx sets GIT_AUTHOR_DATE to noon (Mexico City) of the DOF publication.
         return self.author_date.date()
+
+    @property
+    def is_correction(self) -> bool:
+        """A fix to the copy made by a person, dated on the day it was made."""
+        return not self.author.startswith(DOF_AUTHOR)
 
     @property
     def subject(self) -> str:

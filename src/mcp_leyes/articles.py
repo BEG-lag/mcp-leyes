@@ -260,9 +260,29 @@ class ParsedLaw:
         return check_numbering(self.articles)
 
 
+# "lV." for "IV.": a lowercase L typed as a Roman numeral in the source .doc. leyes-mx fixes
+# it in the current text (same rule as its parse.py), but older versions still carry it.
+_ROMAN_TYPO_RE = re.compile(
+    r"^(?=[IVXLl]*l)(?=[IVXLl]*[IVX])(?P<label>[IVXLl]{1,7})(?=\s*(?:\.|[-–]|\)))", re.MULTILINE
+)
+_ROMAN_RE = re.compile(r"^(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$")
+
+
+def _fix_roman_labels(text: str) -> str:
+    def fix(m: re.Match) -> str:
+        fixed = m["label"].replace("l", "I")
+        return fixed if _ROMAN_RE.match(fixed) else m["label"]
+
+    return _ROMAN_TYPO_RE.sub(fix, text)
+
+
 def digest(text: str) -> str:
-    """Fingerprint of an article's text, insensitive to whitespace."""
-    return hashlib.sha1(normalize_space(text).encode("utf-8")).hexdigest()[:16]
+    """Fingerprint of an article's text, insensitive to whitespace and to the "lV." typo.
+
+    Only for comparing versions: the text served is always the one in git.
+    """
+    plain = normalize_space(_fix_roman_labels(text))
+    return hashlib.sha1(plain.encode("utf-8")).hexdigest()[:16]
 
 
 def is_repealed(text: str) -> bool:

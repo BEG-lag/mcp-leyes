@@ -6,9 +6,10 @@ import pytest
 
 from mcp_leyes import gitrepo
 from mcp_leyes.corpus import Corpus, LeyesError, NotFoundError
+from mcp_leyes.formatting import render_article
 from mcp_leyes.gitrepo import BareRepo, GitMissingError, run_git
 
-from .conftest import V3, commit, git, make_settings, noon, write
+from .conftest import HUMAN, V3, commit, git, make_settings, noon, write
 
 # --------------------------------------------------------------------- sync
 
@@ -101,6 +102,51 @@ def test_rewritten_source_history_drops_stale_versions(source_copy, tmp_path) ->
         assert commits[-1] == new_v3
         assert old_v3 not in commits
         assert corpus.index.stats()["versions"] == 4
+    finally:
+        corpus.close()
+
+
+def test_a_correction_of_the_copy_is_not_a_version(source_copy, tmp_path, caplog) -> None:
+    """A person fixing a typo in leyes-mx must not look like a reform published that day."""
+    corpus = Corpus(make_settings(source_copy, tmp_path))
+    corpus.sync()
+    try:
+        law = corpus.resolve_law("lfpr")
+        before = corpus.versions(law)
+        fixed = V3.replace("legalidad y de buena fe", "legalidad y buena fe")
+        assert fixed != V3
+        write(source_copy, "leyes/lfpr.md", fixed)
+        first = commit(source_copy, "parse: errata", "2026-12-17T13:35:00-06:00", HUMAN)
+        assert corpus.sync(force_fetch=True)["indexed_versions"] == 1
+        after = corpus.versions(corpus.resolve_law("lfpr"))
+        # Same versions, same dates and same decrees; only the text of the last one moved.
+        assert [v.dof_date for v in after] == [v.dof_date for v in before]
+        assert [v.commit for v in after] == [*(v.commit for v in before[:-1]), first]
+        assert after[-1].info.decrees == before[-1].info.decrees
+        assert after[-1].info.corrections == [f"parse: errata (17-12-2026, commit {first[:7]})"]
+        assert "rewritten" not in caplog.text
+
+        today = corpus.article("lfpr", "3o", date(2026, 12, 18))
+        assert "legalidad y buena fe" in today.text
+        assert today.pick.version.dof_date == date(2020, 3, 10)
+        page = render_article(today, commit_url="https://example.invalid/c", since_url=None)
+        assert "no es una reforma: parse: errata" in page
+        assert all(
+            e.version.dof_date < date(2026, 1, 1) for e in corpus.history("lfpr", "3o").events
+        )
+
+        # A second correction replaces the first; a later reform is a version as usual.
+        write(source_copy, "leyes/lfpr.md", fixed + "\n")
+        second = commit(source_copy, "parse: otra", "2026-12-18T09:00:00-06:00", HUMAN)
+        write(source_copy, "leyes/lfpr.md", fixed + "\n\n")
+        reform = commit(source_copy, "LFPr: reforma DOF 05-01-2027", noon("2027-01-05"))
+        corpus.sync(force_fetch=True)
+        final = corpus.versions(corpus.resolve_law("lfpr"))
+        assert [v.commit for v in final[-2:]] == [second, reform]
+        assert final[-2].dof_date == date(2020, 3, 10)
+        assert len(final[-2].info.corrections) == 2
+        assert final[-1].dof_date == date(2027, 1, 5)
+        assert not final[-1].info.corrections
     finally:
         corpus.close()
 
