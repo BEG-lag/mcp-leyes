@@ -25,8 +25,8 @@
 Claude and other AI agents *point-in-time* access to Mexican federal law: the exact text of an
 article as it stood on any date, every change it went through, word-level diffs of what a reform
 did, full-text search over the laws as they read on a given day, and the reform timeline of each
-law. It reads the public [leyes-mx](https://github.com/BEG-lag/leyes-mx) repository, where 36
-federal laws are Markdown files and each of their 375 archived versions is a git commit dated on
+law. It reads the public [leyes-mx](https://github.com/BEG-lag/leyes-mx) repository, where 318
+federal laws are Markdown files and each of their 661 versions is a git commit dated on
 its publication in the *Diario Oficial de la Federación* (DOF).
 
 Lawyers ask "what did article 27 say in 2013?" or "what exactly did the 2019 labor reform change?"
@@ -120,8 +120,8 @@ flagged as editorial corrections), the transitorios of the 2019 decree, a search
 13-11-2026 that is not consolidated yet, and a Código de Comercio version whose source skips
 article 291.
 
-**First sync:** 7.0 s from an empty cache on a home connection, cloning leyes-mx from GitHub
-and indexing 375 versions; the cache then takes 29 MB. Every later call is answered locally, in
+**First sync:** about 10 s of indexing for 661 versions, plus the download of leyes-mx from GitHub;
+the cache then takes 54 MB. Every later call is answered locally, in
 milliseconds.
 
 Things you can ask once it is connected (example prompts, not recorded answers):
@@ -200,7 +200,7 @@ law as it stood on a date, Markdown), `ley://{law}/articulo/{article}@{date}`,
 flowchart LR
     A["Claude or any<br/>MCP client"] -- "stdio / HTTP" --> B["mcp-leyes<br/>tools, prompts,<br/>resources"]
     B --> C["SQLite index<br/>article spans, fingerprints<br/>and note dates per version"]
-    B --> D[("bare git clone<br/>of leyes-mx<br/>375 versions")]
+    B --> D[("bare git clone<br/>of leyes-mx<br/>661 versions")]
     C -.->|"built once from"| D
     D -- "git log<br/>git cat-file --batch" --> B
     D -- "git fetch<br/>at most once a day" --> E[("github.com/<br/>BEG-lag/leyes-mx")]
@@ -216,14 +216,14 @@ commit on or before that date.
 **A full clone, not `--filter=blob:none`.** A blobless clone looks lighter (0.3 MB against
 4.3 MB), but then every historical version is fetched from GitHub the first time it is read:
 about 0.7 s per version, 375 network round trips to build the index, and no answer at all
-offline. The full history of all 36 laws compresses to 4.3 MB (179 MB of text across 375
+offline. The full history of the 36 laws of that time compressed to 4.3 MB (179 MB of text across 375
 versions), so the full clone is both faster and the only way to work offline. Measured on
 2026-11-17: full bare clone 1.4 s, one lazy blob fetch 0.7 s.
 
 **A small SQLite index.** On first use (and whenever the clone moves), each new version is
 parsed once: the line span of every article and every block of transitorios, a whitespace
 insensitive fingerprint of its text, and the DOF dates cited by the Cámara's editorial notes
-(`*Párrafo reformado DOF 01-05-2019*`). That takes about 5 s for all 375 versions and answers
+(`*Párrafo reformado DOF 01-05-2019*`). That takes about 10 s for all 661 versions and answers
 "when did this article change" or "what did this reform touch" without reading every version.
 Texts are always read from git; the index only says where to look.
 
@@ -313,8 +313,8 @@ GHCR. A weekly workflow runs the live tests against the real repository.
 
 ## Limitations
 
-- **Coverage is leyes-mx's**: 36 federal laws and codes, with history only where the Internet
-  Archive kept a copy. No regulations, NOMs, state law or case law.
+- **Coverage is leyes-mx's**: 318 federal laws and codes; 27 with history, where the Internet
+  Archive kept a copy, and the rest with their current text only. No regulations, NOMs, state law or case law.
 - **Article granularity.** Answers are whole articles; fractions and paragraphs are in the text
   but not addressed separately (`27, fracción IV` returns article 27 and says it ignored the
   rest).

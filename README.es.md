@@ -24,8 +24,8 @@ Claude y a otros agentes de IA acceso a la ley federal mexicana *en el tiempo*: 
 de un artículo tal como estaba en cualquier fecha, cada cambio que tuvo, diffs palabra por
 palabra de lo que hizo una reforma, búsqueda de texto completo sobre las leyes como se leían un
 día determinado y la cronología de reformas de cada ley. Lee el repositorio público
-[leyes-mx](https://github.com/BEG-lag/leyes-mx), donde 36 leyes federales son archivos Markdown
-y cada una de sus 375 versiones archivadas es un commit de git fechado el día de su publicación
+[leyes-mx](https://github.com/BEG-lag/leyes-mx), donde 318 leyes federales son archivos Markdown
+y cada una de sus 661 versiones es un commit de git fechado el día de su publicación
 en el *Diario Oficial de la Federación* (DOF).
 
 Los abogados preguntan todo el tiempo "¿qué decía el artículo 27 en 2013?" o "¿qué cambió
@@ -121,8 +121,8 @@ de `subcontrat "servicios especializados"`, la cronología de reformas de la LFT
 la LISR del 13-11-2026 que aún no está consolidada y una versión del Código de Comercio cuya
 fuente se salta el artículo 291.
 
-**Primera sincronización:** 7.0 s con el caché vacío y una conexión doméstica, clonando leyes-mx
-desde GitHub e indexando 375 versiones; el caché ocupa después 29 MB. Todas las llamadas
+**Primera sincronización:** unos 10 s de indexado, además de la descarga de leyes-mx desde GitHub,
+para 661 versiones; el caché ocupa después 54 MB. Todas las llamadas
 siguientes se responden en local, en milisegundos.
 
 Cosas que puedes pedir una vez conectado (ejemplos de prompts, no respuestas grabadas):
@@ -203,7 +203,7 @@ están anotadas como de solo lectura.
 flowchart LR
     A["Claude o cualquier<br/>cliente MCP"] -- "stdio / HTTP" --> B["mcp-leyes<br/>herramientas, prompts,<br/>recursos"]
     B --> C["índice SQLite<br/>rangos de líneas, huellas<br/>y fechas de notas por versión"]
-    B --> D[("clon bare de git<br/>de leyes-mx<br/>375 versiones")]
+    B --> D[("clon bare de git<br/>de leyes-mx<br/>661 versiones")]
     C -.->|"se construye una vez desde"| D
     D -- "git log<br/>git cat-file --batch" --> B
     D -- "git fetch<br/>máximo una vez al día" --> E[("github.com/<br/>BEG-lag/leyes-mx")]
@@ -219,14 +219,14 @@ una fecha" es simplemente el último commit en o antes de esa fecha.
 **Un clon completo, no `--filter=blob:none`.** Un clon sin blobs parece más ligero (0.3 MB contra
 4.3 MB), pero entonces cada versión histórica se descarga de GitHub la primera vez que se lee:
 unos 0.7 s por versión, 375 viajes de red para armar el índice y ninguna respuesta sin
-conexión. La historia completa de las 36 leyes comprime a 4.3 MB (179 MB de texto en 375
+conexión. La historia completa de las 36 leyes de entonces comprimía a 4.3 MB (179 MB de texto en 375
 versiones), así que el clon completo es más rápido y es la única forma de trabajar sin red.
 Medido el 17-11-2026: clon bare completo 1.4 s, descarga perezosa de un blob 0.7 s.
 
 **Un índice SQLite pequeño.** La primera vez (y cada vez que el clon avanza), cada versión nueva
 se analiza una sola vez: el rango de líneas de cada artículo y de cada bloque de transitorios,
 una huella de su texto que ignora espacios y las fechas DOF que citan las notas editoriales de
-la Cámara (`*Párrafo reformado DOF 01-05-2019*`). Eso toma unos 5 s para las 375 versiones y
+la Cámara (`*Párrafo reformado DOF 01-05-2019*`). Eso toma unos 10 s para las 661 versiones y
 permite responder "cuándo cambió este artículo" o "qué tocó esta reforma" sin leer todas las
 versiones. Los textos siempre se leen de git; el índice solo dice dónde buscar.
 
@@ -318,8 +318,8 @@ GHCR. Un workflow semanal corre las pruebas en vivo contra el repositorio real.
 
 ## Limitaciones
 
-- **La cobertura es la de leyes-mx**: 36 leyes y códigos federales, con historia solo donde el
-  Internet Archive guardó copia. No incluye reglamentos, NOM, leyes estatales ni jurisprudencia.
+- **La cobertura es la de leyes-mx**: 318 leyes y códigos federales; 27 con historia, donde el
+  Internet Archive guardó copia, y el resto sólo con su texto vigente. No incluye reglamentos, NOM, leyes estatales ni jurisprudencia.
 - **Granularidad de artículo.** Las respuestas son artículos completos; fracciones y párrafos
   están en el texto pero no se consultan por separado (`27, fracción IV` devuelve el artículo 27
   y avisa que ignoró el resto).
