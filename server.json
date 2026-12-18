@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://github.com/BEG-lag/mcp-leyes",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/beg-lag/mcp-leyes:1.0.0",
+      "identifier": "ghcr.io/beg-lag/mcp-leyes:1.0.1",
       "runtimeHint": "docker",
       "transport": {
         "type": "stdio"
