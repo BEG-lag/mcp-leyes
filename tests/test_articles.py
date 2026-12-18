@@ -168,4 +168,53 @@ def test_digest_ignores_a_lowercase_l_typed_as_a_roman_numeral() -> None:
     # LFT art. 539: "lV." in every version until leyes-mx fixed the copy in December 2026.
     assert digest("III. Uno;\n\nlV. Dos.") == digest("III. Uno;\n\nIV. Dos.")
     assert digest("IV. Dos.") != digest("VI. Dos.")
-    assert digest("l. Uno.") != digest("I. Uno.")  # no capital numeral: could be a letter
+    # LFT art. 968: "l." alone is also fixed since December 2026, unless it follows an item "k.".
+    assert digest("l. Uno.") == digest("I. Uno.")
+    assert digest("k. Uno.\n\nl. Dos.") != digest("k. Uno.\n\nI. Dos.")
+
+
+@pytest.mark.parametrize(
+    ("text", "key", "display"),
+    [
+        ("ARTÍCULO 58-1.", "58-1", "58-1"),  # LFPCA: not article 58
+        ("ARTÍCULO 58-15.", "58-15", "58-15"),
+        ("Artículo 31-A-1.", "31-a-1", "31 A 1"),  # LFD
+        ("Artículo 195-Z-11 Bis.", "195-z-11-bis", "195 Z 11 Bis"),
+        ("Artículo 270 Bis-1.", "270-bis-1", "270 Bis 1"),  # LCM
+        ("Artículo 77 bis 35 A.", "77-bis-35-a", "77 Bis 35 A"),  # LGS
+        ("Artículo 26-LL.", "26-ll", "26 LL"),  # LIEPS
+        ("Artículo 78 Novodecies.", "78-novodecies", "78 Novodecies"),  # LAC
+        ("Artículo 78 Quinquiesdecies.", "78-quindecies", "78 Quindecies"),
+        ("ARTICULO 1/o BIS.", "1-bis", "1 Bis"),  # LOEFAM
+        ("Artículo 1,000.", "1000", "1000"),  # OGA
+    ],
+)
+def test_labels_of_the_whole_federal_corpus(text: str, key: str, display: str) -> None:
+    ref = parse_label(text)
+    assert ref is not None
+    assert (ref.key, ref.display, ref.ignored) == (key, display, "")
+
+
+def test_two_numbers_are_a_suffix_only_if_the_second_is_smaller() -> None:
+    assert parse_label("58-1").key == "58-1"
+    assert parse_label("133-135").key == "133"
+    assert parse_label("14-16").key == "14"
+
+
+def test_digest_ignores_image_marks_and_lowercase_fractions() -> None:
+    old = "Conforme a la tabla:\n\nl. Uno.\n\nMRU"
+    new = (
+        "Conforme a la tabla:\n\n"
+        "[Imagen en el documento original: su contenido no se incluye en este texto]\n\n"
+        "I. Uno.\n\nMRU [imagen]"
+    )
+    assert digest(old) == digest(new)
+    assert digest(old) != digest(new.replace("Uno", "Dos"))
+
+
+def test_a_range_that_repeats_articles_is_not_an_anomaly() -> None:
+    law = parse_law(
+        "# LEY\n\n## Artículo 1.\n\nUno.\n\n## Artículo 2.\n\nDos.\n\n"
+        "## Artículos 1 al 2.\n\nSe derogan.\n\n## Artículo 3.\n\nTres.\n"
+    )
+    assert not check_numbering(law.articles)
