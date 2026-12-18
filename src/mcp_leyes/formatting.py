@@ -67,6 +67,14 @@ def _warnings(items: list[str], title: str = "Advertencias") -> str:
     return f"**{title}**\n\n" + _bullets(seen)
 
 
+def _corrections_line(version: VersionRow) -> str:
+    return (
+        "La copia de leyes-mx de esta versión se corrigió después; no es una reforma: "
+        + "; ".join(version.info.corrections)
+        + "."
+    )
+
+
 def _version_line(version: VersionRow, commit_url: str) -> str:
     commit = _commit(commit_url, version)
     return f"DOF {dmy(version.dof_date)} · {version.info.subject} · commit {commit}"
@@ -150,6 +158,8 @@ def render_article(a: ArticleText, *, commit_url: str, since_url: str | None) ->
         provenance.append("Decretos que recoge esa versión" + more + ":\n" + _bullets(shown, "  "))
     elif version.info.notes:
         provenance.append("Nota del commit: " + " ".join(version.info.notes))
+    if version.info.corrections:
+        provenance.append(_corrections_line(version))
     if a.since is not None and a.since.id != version.id:
         oldest = " (la más antigua del archivo)" if a.since_is_oldest else ""
         link = f" ({_commit(since_url, a.since)})" if since_url else ""

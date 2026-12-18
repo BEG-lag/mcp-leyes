@@ -58,6 +58,9 @@ class CommitInfo:
     archived_url: str | None = None
     first_date: date | None = None  # earliest DOF date the commit covers
     last_date: date | None = None  # latest (the commit date)
+    # Later fixes to leyes-mx's copy of this version (a typo, a misplaced heading). They
+    # are not reforms: the version keeps its DOF date and its decrees.
+    corrections: list[str] = field(default_factory=list)
 
     @property
     def grouped(self) -> bool:
@@ -79,6 +82,7 @@ class CommitInfo:
             "archived_url": self.archived_url,
             "first_date": self.first_date.isoformat() if self.first_date else None,
             "last_date": self.last_date.isoformat() if self.last_date else None,
+            "corrections": self.corrections,
         }
 
     @classmethod
@@ -95,6 +99,7 @@ class CommitInfo:
             archived_url=data.get("archived_url"),
             first_date=day("first_date"),
             last_date=day("last_date"),
+            corrections=list(data.get("corrections", [])),
         )
 
 

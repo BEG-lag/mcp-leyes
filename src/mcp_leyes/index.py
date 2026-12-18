@@ -21,7 +21,7 @@ from pathlib import Path
 from .articles import Anomalies, ParsedLaw, Section
 from .commits import CommitInfo
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"  # 2: corrections to the copy are no longer versions
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);

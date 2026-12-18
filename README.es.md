@@ -252,6 +252,9 @@ advertencias que aplican a su respuesta:
   herramienta advierte que el texto no refleja las reformas publicadas en medio, revisa si la
   siguiente versión cambia el artículo y, si lo cambia, usa las notas editoriales para decir qué
   decreto lo hizo.
+- **Correcciones de la copia.** Cuando una persona corrige un archivo de leyes-mx (una errata de
+  captura, un encabezado mal puesto), ese commit no es una versión nueva: su texto sustituye al de
+  la versión que corrige, que conserva su fecha del DOF y sus decretos. La respuesta lo dice.
 - **Irregularidades de numeración de la fuente.** 14 versiones archivadas tienen anomalías de
   numeración que vienen de los archivos fuente (13 Códigos de Comercio antiguos escriben el
   artículo 291 como `29l`; la Ley Federal de Competencia Económica de 2014 incluye artículos de

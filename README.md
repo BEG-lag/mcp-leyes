@@ -248,6 +248,9 @@ apply to its answer:
   that the text does not reflect the reforms published in between, checks whether the next
   version changes the article at all, and, when it does, uses the editorial notes to say which
   decree changed it.
+- **Corrections to the copy.** When a person fixes a leyes-mx file (a typing error, a misplaced
+  heading), that commit is not a new version: its text replaces that of the version it fixes,
+  which keeps its DOF date and its decrees. The answer says so.
 - **Numbering anomalies of the source.** 14 archived versions have article numbering anomalies
   that come from the source files (13 old Códigos de Comercio type article 291 as `29l`; the
   2014 Ley Federal de Competencia Económica bundles articles of another law). The index detects

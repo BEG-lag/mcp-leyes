@@ -7,6 +7,7 @@ import pytest
 from mcp_leyes.articles import (
     LabelError,
     check_numbering,
+    digest,
     is_repealed,
     parse_label,
     parse_law,
@@ -161,3 +162,10 @@ def test_title_mentions() -> None:
     assert title_mentions(title, 4)
     assert not title_mentions(title, 7)
     assert not title_mentions("DECRETO que reforma el artículo 270 del Código", 27)
+
+
+def test_digest_ignores_a_lowercase_l_typed_as_a_roman_numeral() -> None:
+    # LFT art. 539: "lV." in every version until leyes-mx fixed the copy in December 2026.
+    assert digest("III. Uno;\n\nlV. Dos.") == digest("III. Uno;\n\nIV. Dos.")
+    assert digest("IV. Dos.") != digest("VI. Dos.")
+    assert digest("l. Uno.") != digest("I. Uno.")  # no capital numeral: could be a letter
