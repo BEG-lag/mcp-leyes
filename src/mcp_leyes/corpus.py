@@ -269,6 +269,7 @@ def _version_sources(
     look like a reform published in December.
     """
     latest: dict[str, _VersionSource] = {}
+    by_date: dict[tuple[str, date], _VersionSource] = {}
     sources: list[_VersionSource] = []
     superseded: set[tuple[str, str]] = set()
     for commit in reversed(log_newest_first):
@@ -286,7 +287,21 @@ def _version_sources(
                 superseded.add((slug, previous.text.sha))
                 previous.corrections.append(commit)
                 continue
+            same = by_date.get((slug, commit.dof_date))
+            if same is not None and _ZERO_SHA not in (blob, same.text.files[path]):
+                # The same version twice: leyes-mx first had only the latest text of the law
+                # and later imported its history, which ends in that same text. The last text
+                # stands, and so does the message that lists the decrees. The two commits are
+                # on different sides of a merge, so other versions can come between them.
+                superseded.add((slug, same.text.sha))
+                if parse_commit_message(same.base.message).decrees:
+                    same.corrections.append(commit)
+                else:
+                    same.base, same.corrections = commit, []
+                latest[slug] = same
+                continue
             latest[slug] = _VersionSource(slug=slug, path=path, base=commit)
+            by_date[slug, commit.dof_date] = latest[slug]
             sources.append(latest[slug])
     return sources, superseded
 
@@ -433,6 +448,7 @@ class Corpus:
             info.corrections = [
                 f"{c.subject} ({dmy(c.author_date.date())}, commit {c.sha[:7]})"
                 for c in src.corrections
+                if c.is_correction
             ]
             index.add_version(
                 slug=src.slug,

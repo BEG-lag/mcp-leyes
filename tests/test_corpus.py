@@ -151,6 +151,32 @@ def test_a_correction_of_the_copy_is_not_a_version(source_copy, tmp_path, caplog
         corpus.close()
 
 
+def test_the_same_version_committed_twice_is_one_version(source_copy, tmp_path) -> None:
+    """leyes-mx had only the latest text of a law; its imported history ends in that text."""
+    write(source_copy, "leyes/lfpr.md", V3 + "\n")
+    subject = "LFPr: texto vigente al DOF 05-01-2027"
+    commit(source_copy, subject, noon("2027-01-05"))
+    write(source_copy, "leyes/lfpr.md", V3 + "\n\n")
+    message = (
+        "LFPr: reforma DOF 05-01-2027\n\n- DECRETO por el que se reforma la ley (DOF 05-01-2027)\n"
+    )
+    last = commit(source_copy, message, noon("2027-01-05"))
+    write(source_copy, "leyes/lfpr.md", V3 + "\n\n\n")
+    again = commit(source_copy, subject, noon("2027-01-05"))
+    corpus = Corpus(make_settings(source_copy, tmp_path))
+    corpus.sync()
+    try:
+        versions = corpus.versions(corpus.resolve_law("lfpr"))
+        assert [v.dof_date for v in versions].count(date(2027, 1, 5)) == 1
+        assert versions[-1].commit == again != last  # the last text stands...
+        assert [d.dof_date for d in versions[-1].info.decrees] == [
+            date(2027, 1, 5)
+        ]  # ...and the decrees
+        assert not versions[-1].info.corrections
+    finally:
+        corpus.close()
+
+
 def test_fetch_is_throttled_and_failures_keep_cached_data(source_copy, tmp_path) -> None:
     corpus = Corpus(make_settings(source_copy, tmp_path, refresh_hours=24))
     corpus.sync()
