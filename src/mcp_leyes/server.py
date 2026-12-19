@@ -39,8 +39,8 @@ log = logging.getLogger("mcp_leyes")
 
 INSTRUCTIONS = """\
 Point-in-time access to the Mexican federal laws tracked by the leyes-mx git repository (the
-Constitution, federal codes and laws: 318 laws and 661 versions as of December 2026; 27 laws have
-history, the rest only their current text). Every
+Constitution, federal codes and laws: 318 laws and 1,784 versions as of December 2026; 242 laws
+have history, the rest only their current text). Every
 version is a commit dated on its publication in the Diario Oficial de la Federación (DOF).
 
 Typical flow: list_laws (abbreviations) -> get_article(law, article, date) for the exact text
