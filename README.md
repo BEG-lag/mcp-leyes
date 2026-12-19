@@ -34,6 +34,10 @@ all the time. Answering from memory is how a model ends up citing a repealed par
 server answers from the archived text, cites the DOF date, the decree and the line on GitHub,
 and says what the archive cannot know.
 
+**Only want to check the citations in a document?** Nothing to install: open it in
+[verifica-citas](https://beg-lag.github.io/verifica-citas/), which uses the same data, runs in your
+browser and gives it back with Word comments.
+
 > [!IMPORTANT]
 > Unofficial. Only the DOF is authoritative. Not legal advice.
 

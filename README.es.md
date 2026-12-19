@@ -33,6 +33,10 @@ exactamente la reforma laboral de 2019?". Responder de memoria es la forma en qu
 termina citando un párrafo derogado. Este servidor responde con el texto archivado, cita la
 fecha del DOF, el decreto y la línea en GitHub, y dice lo que el archivo no puede saber.
 
+**¿Sólo quieres revisar las citas de un escrito?** No necesitas instalar nada: ábrelo en
+[verifica-citas](https://beg-lag.github.io/verifica-citas/), que usa los mismos datos, corre en tu
+navegador y te lo devuelve con comentarios de Word.
+
 > [!IMPORTANT]
 > No oficial. Solo el DOF es fuente auténtica. No es asesoría legal.
 
