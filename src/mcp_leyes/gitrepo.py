@@ -8,6 +8,7 @@ writes to the source repository.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -101,8 +102,12 @@ class RawCommit:
 
     @property
     def dof_date(self) -> date:
-        # leyes-mx sets GIT_AUTHOR_DATE to noon (Mexico City) of the DOF publication.
-        return self.author_date.date()
+        # leyes-mx sets GIT_AUTHOR_DATE to noon (Mexico City) of the DOF publication. Git does
+        # not take dates before 1970: for those, the subject of the commit has the real one.
+        day = self.author_date.date()
+        if day == date(1970, 1, 1) and (m := re.search(r"DOF (\d\d)-(\d\d)-(\d{4})", self.subject)):
+            return date(int(m[3]), int(m[2]), int(m[1]))
+        return day
 
     @property
     def is_correction(self) -> bool:

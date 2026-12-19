@@ -1,8 +1,8 @@
 name: Release
 
 # Pushing a vX.Y.Z tag publishes the container image that server.json points to
-# (ghcr.io/beg-lag/mcp-leyes:X.Y.Z). Publishing server.json to the MCP Registry is a
-# separate, manual step: mcp-publisher login github && mcp-publisher publish.
+# (ghcr.io/beg-lag/mcp-leyes:X.Y.Z) and then server.json to the MCP Registry. The registry
+# knows this repository by the OIDC token of the run: there is no secret to keep or renew.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
@@ -102,3 +102,31 @@ jobs:
             echo "$platform: $label"
             test "$label" = "$expected"
           done
+
+  registry:
+    name: Publish server.json to the MCP Registry
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # the OIDC token that proves this run belongs to BEG-lag
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.38
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download mcp-publisher and check its signature
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

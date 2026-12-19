@@ -1,6 +1,6 @@
 [project]
 name = "mcp-leyes"
-version = "1.0.5"
+version = "1.0.6"
 description = "MCP server for Mexican federal law at any point in time: articles as in force on a date, their history, reform diffs and full-text search, backed by the leyes-mx git history."
 readme = "README.md"
 license = "MIT"
