@@ -177,6 +177,20 @@ def test_the_same_version_committed_twice_is_one_version(source_copy, tmp_path) 
         corpus.close()
 
 
+def test_a_version_older_than_git_dates_keeps_its_real_date(source_copy, tmp_path) -> None:
+    """Git does not take dates before 1970; leyes-mx writes the real one in the subject."""
+    write(source_copy, "leyes/lfpr.md", V3 + "\n")
+    commit(source_copy, "LFPr: publicación original DOF 10-11-1939", noon("1970-01-01"))
+    corpus = Corpus(make_settings(source_copy, tmp_path))
+    corpus.sync()
+    try:
+        days = [v.dof_date for v in corpus.versions(corpus.resolve_law("lfpr"))]
+        assert days[0] == date(1939, 11, 10)
+        assert date(1970, 1, 1) not in days
+    finally:
+        corpus.close()
+
+
 def test_fetch_is_throttled_and_failures_keep_cached_data(source_copy, tmp_path) -> None:
     corpus = Corpus(make_settings(source_copy, tmp_path, refresh_hours=24))
     corpus.sync()
