@@ -214,6 +214,19 @@ def test_digest_ignores_image_marks_and_lowercase_fractions() -> None:
     assert digest(old) != digest(new.replace("Uno", "Dos"))
 
 
+def test_digest_ignores_transcribed_pictures() -> None:
+    mark = "[Imagen en el documento original: su contenido no se incluye en este texto]"
+    marked = f"La siguiente:\n\n{mark}\n\nMRU [imagen]\n\nSigue."
+    transcribed = (
+        "La siguiente:\n\n<!-- imagen:64654c2be6b5bbb1 -->\n\n*Transcripción.*\n\n"
+        "| A |\n|---|\n| 1 |\n\n"
+        "<!-- /imagen -->\n\nMRU "
+        "<!-- imagen:d6222138b2f705a1-0-0-57-0 -->= D - AC<!-- /imagen -->\n\nSigue."
+    )
+    assert digest(marked) == digest(transcribed) == digest("La siguiente:\n\nMRU\n\nSigue.")
+    assert digest(marked) != digest(transcribed.replace("Sigue", "Cambia"))
+
+
 def test_a_range_that_repeats_articles_is_not_an_anomaly() -> None:
     law = parse_law(
         "# LEY\n\n## Artículo 1.\n\nUno.\n\n## Artículo 2.\n\nDos.\n\n"

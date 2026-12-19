@@ -2,7 +2,7 @@
 
     uv run python scripts/smoke_stdio.py                      # python -m mcp_leyes.server
     uv run python scripts/smoke_stdio.py --query -- docker run -i --rm --network none \
-        ghcr.io/beg-lag/mcp-leyes:1.0.3
+        ghcr.io/beg-lag/mcp-leyes:1.0.4
 
 CI and the release workflow use it to prove that a built container starts, speaks MCP over
 stdio, reports the same version as this checkout and exposes every tool and prompt. With

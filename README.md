@@ -165,7 +165,7 @@ Container Registry, with git and a snapshot of leyes-mx inside, so it answers ev
 `--network none`. In any client config, use `"command": "docker"` with these arguments:
 
 ```bash
-docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.3
+docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.4
 ```
 
 **Any other MCP client**: run `mcp-leyes` over stdio, or `mcp-leyes --transport http --port 8000`
