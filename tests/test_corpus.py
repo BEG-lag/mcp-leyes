@@ -191,6 +191,33 @@ def test_a_version_older_than_git_dates_keeps_its_real_date(source_copy, tmp_pat
         corpus.close()
 
 
+def test_the_name_of_a_law_is_not_confused_with_its_regulations(source_copy, tmp_path) -> None:
+    """ "Ley Federal de Pruebas" is also part of "Reglamento de la Ley Federal de Pruebas"."""
+    regulation = V3.replace("Ley Federal de Pruebas", "Reglamento de la Ley Federal de Pruebas")
+    regulation = regulation.replace("abbreviation: LFPr", "abbreviation: RLFPr")
+    write(source_copy, "leyes/reg_lfpr.md", regulation.replace("slug: lfpr", "slug: reg_lfpr"))
+    catalog = (source_copy / "catalog.yml").read_text(encoding="utf-8").rstrip("\n")
+    write(
+        source_copy,
+        "catalog.yml",
+        catalog + "\n  - {key: Reg_LFPr, slug: reg_lfpr, group: general}\n",
+    )
+    commit(source_copy, "RLFPr: publicación original DOF 10-03-2020", noon("2020-03-10"))
+    corpus = Corpus(make_settings(source_copy, tmp_path))
+    corpus.sync()
+    try:
+        for query, slug in {
+            "Ley Federal de Pruebas": "lfpr",
+            "federal de pruebas": "lfpr",
+            "Reglamento de la Ley Federal de Pruebas": "reg_lfpr",
+            "reglamento de la ley federal de prueb": "reg_lfpr",
+            "RLFPr": "reg_lfpr",
+        }.items():
+            assert corpus.resolve_law(query).slug == slug, query
+    finally:
+        corpus.close()
+
+
 def test_fetch_is_throttled_and_failures_keep_cached_data(source_copy, tmp_path) -> None:
     corpus = Corpus(make_settings(source_copy, tmp_path, refresh_hours=24))
     corpus.sync()
