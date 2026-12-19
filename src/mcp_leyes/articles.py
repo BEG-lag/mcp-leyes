@@ -157,6 +157,31 @@ def parse_label(text: str) -> ArticleRef | None:
     return ArticleRef(number=number, suffix=tuple(suffix), last=last, ignored=ignored)
 
 
+# "ARTICULO PRIMERO.": how a few laws number their own articles (Ley para Conservar la
+# Neutralidad del País, 1939).
+_WORD_NUMBERS = {
+    "unic": 1, "primer": 1, "segund": 2, "tercer": 3, "cuart": 4, "quint": 5, "sext": 6,
+    "septim": 7, "octav": 8, "noven": 9, "decim": 10, "undecim": 11, "duodecim": 12,
+    "vigesim": 20, "trigesim": 30,
+}  # fmt: skip
+_WORD_HEADING_RE = re.compile(
+    r"^art[ií]culo\s+([^\W\d]+(?:[\s-]+[^\W\d]+){0,2})\s*\.?$", re.IGNORECASE
+)
+
+
+def parse_word_label(text: str) -> ArticleRef | None:
+    """``ARTICULO PRIMERO.``, ``Artículo Décimo Segundo.``
+
+    In any other law such a heading belongs to the decree, not to the law: only for laws
+    with no numbered article.
+    """
+    m = _WORD_HEADING_RE.match(normalize_space(text))
+    if not m:
+        return None
+    values = [_WORD_NUMBERS.get(fold(w).rstrip("oa")) for w in re.split(r"[\s-]+", m[1])]
+    return None if None in values else ArticleRef(number=sum(v for v in values if v))
+
+
 def title_mentions(title: str, number: int) -> bool:
     """Whether a decree title cites article ``number`` ("los artículos 4o. y 27 de ...").
 
@@ -402,11 +427,14 @@ def parse_law(text: str) -> ParsedLaw:
     sections: list[Section] = []
     # Body: every article heading runs until the next heading of any level.
     body_headings = [h for h in headings if h.line < body_end]
-    for n, h in enumerate(body_headings):
-        if h.level < 2 or not ARTICLE_HEADING_RE.match(h.text):
-            continue
-        ref = parse_label(h.text)
-        if ref is None:  # pragma: no cover - guarded by ARTICLE_HEADING_RE
+    refs = [
+        parse_label(h.text) if h.level >= 2 and ARTICLE_HEADING_RE.match(h.text) else None
+        for h in body_headings
+    ]
+    if not any(refs):
+        refs = [parse_word_label(h.text) if h.level >= 2 else None for h in body_headings]
+    for n, (h, ref) in enumerate(zip(body_headings, refs, strict=True)):
+        if ref is None:
             continue
         stop = body_headings[n + 1].line if n + 1 < len(body_headings) else body_end
         sections.append(_make_section("article", ref.key, h, stop, lines, ref=ref))

@@ -255,3 +255,20 @@ def test_digest_sees_changes_in_the_last_paragraph() -> None:
     assert digest(text) != digest(text + "\n\nIII. Tres.")
     assert digest(text) != digest(text + "\n\nArtículo 5 de la Ley, en lo aplicable.")
     assert digest(text) != digest(text + "\n\nTítulo oficial, o documento que lo sustituya.")
+
+
+def test_articles_numbered_with_words() -> None:
+    """Ley para Conservar la Neutralidad del País: "ARTICULO PRIMERO.", with no numbers."""
+    law = parse_law(
+        "# LEY\n\n## ARTICULO PRIMERO.\n\nUno.\n\n## ARTICULO SEGUNDO.\n\nSe deroga.\n\n"
+        "## TRANSITORIOS\n\nARTICULO UNICO.- Vigor.\n"
+    )
+    assert [(a.key, a.number, a.text) for a in law.articles] == [
+        ("1", 1, "Uno."),
+        ("2", 2, "Se deroga."),
+    ]
+    assert not law.anomalies()
+    assert [a.key for a in parse_law("## Artículo Décimo Segundo.\n\nTexto.\n").articles] == ["12"]
+    # With one numbered article, the heading in words belongs to the decree.
+    mixed = parse_law("## Artículo 1.\n\nUno.\n\n## ARTÍCULO SEGUNDO.\n\nDel decreto.\n")
+    assert [a.key for a in mixed.articles] == ["1"]
