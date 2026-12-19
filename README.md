@@ -26,7 +26,7 @@ Claude and other AI agents *point-in-time* access to Mexican federal law: the ex
 article as it stood on any date, every change it went through, word-level diffs of what a reform
 did, full-text search over the laws as they read on a given day, and the reform timeline of each
 law. It reads the public [leyes-mx](https://github.com/BEG-lag/leyes-mx) repository, where 318
-federal laws are Markdown files and each of their 661 versions is a git commit dated on
+federal laws are Markdown files and each of their 1,784 versions is a git commit dated on
 its publication in the *Diario Oficial de la Federación* (DOF).
 
 Lawyers ask "what did article 27 say in 2013?" or "what exactly did the 2019 labor reform change?"
@@ -120,8 +120,8 @@ flagged as editorial corrections), the transitorios of the 2019 decree, a search
 13-11-2026 that is not consolidated yet, and a Código de Comercio version whose source skips
 article 291.
 
-**First sync:** about 10 s of indexing for 661 versions, plus the download of leyes-mx from GitHub;
-the cache then takes 54 MB. Every later call is answered locally, in
+**First sync:** about 19 s of indexing for 1,784 versions, plus the download of leyes-mx from GitHub;
+the cache then takes 78 MB. Every later call is answered locally, in
 milliseconds.
 
 Things you can ask once it is connected (example prompts, not recorded answers):
@@ -165,7 +165,7 @@ Container Registry, with git and a snapshot of leyes-mx inside, so it answers ev
 `--network none`. In any client config, use `"command": "docker"` with these arguments:
 
 ```bash
-docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.4
+docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.5
 ```
 
 **Any other MCP client**: run `mcp-leyes` over stdio, or `mcp-leyes --transport http --port 8000`
@@ -200,7 +200,7 @@ law as it stood on a date, Markdown), `ley://{law}/articulo/{article}@{date}`,
 flowchart LR
     A["Claude or any<br/>MCP client"] -- "stdio / HTTP" --> B["mcp-leyes<br/>tools, prompts,<br/>resources"]
     B --> C["SQLite index<br/>article spans, fingerprints<br/>and note dates per version"]
-    B --> D[("bare git clone<br/>of leyes-mx<br/>661 versions")]
+    B --> D[("bare git clone<br/>of leyes-mx<br/>1,784 versions")]
     C -.->|"built once from"| D
     D -- "git log<br/>git cat-file --batch" --> B
     D -- "git fetch<br/>at most once a day" --> E[("github.com/<br/>BEG-lag/leyes-mx")]
@@ -223,7 +223,7 @@ versions), so the full clone is both faster and the only way to work offline. Me
 **A small SQLite index.** On first use (and whenever the clone moves), each new version is
 parsed once: the line span of every article and every block of transitorios, a whitespace
 insensitive fingerprint of its text, and the DOF dates cited by the Cámara's editorial notes
-(`*Párrafo reformado DOF 01-05-2019*`). That takes about 10 s for all 661 versions and answers
+(`*Párrafo reformado DOF 01-05-2019*`). That takes about 19 s for all 1,784 versions and answers
 "when did this article change" or "what did this reform touch" without reading every version.
 Texts are always read from git; the index only says where to look.
 

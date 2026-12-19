@@ -24,7 +24,7 @@ from .commits import CommitInfo
 # 2: corrections to the copy are no longer versions. 3: labels such as "58-1" and "31-A-1",
 # and a digest that ignores the marks left in place of pictures.
 # 4: "Sexties", and a digest that ignores the headings that older versions left in articles.
-SCHEMA_VERSION = "4"
+SCHEMA_VERSION = "5"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);

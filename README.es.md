@@ -25,7 +25,7 @@ de un artículo tal como estaba en cualquier fecha, cada cambio que tuvo, diffs 
 palabra de lo que hizo una reforma, búsqueda de texto completo sobre las leyes como se leían un
 día determinado y la cronología de reformas de cada ley. Lee el repositorio público
 [leyes-mx](https://github.com/BEG-lag/leyes-mx), donde 318 leyes federales son archivos Markdown
-y cada una de sus 661 versiones es un commit de git fechado el día de su publicación
+y cada una de sus 1,784 versiones es un commit de git fechado el día de su publicación
 en el *Diario Oficial de la Federación* (DOF).
 
 Los abogados preguntan todo el tiempo "¿qué decía el artículo 27 en 2013?" o "¿qué cambió
@@ -121,8 +121,8 @@ de `subcontrat "servicios especializados"`, la cronología de reformas de la LFT
 la LISR del 13-11-2026 que aún no está consolidada y una versión del Código de Comercio cuya
 fuente se salta el artículo 291.
 
-**Primera sincronización:** unos 10 s de indexado, además de la descarga de leyes-mx desde GitHub,
-para 661 versiones; el caché ocupa después 54 MB. Todas las llamadas
+**Primera sincronización:** unos 19 s de indexado, además de la descarga de leyes-mx desde GitHub,
+para 1,784 versiones; el caché ocupa después 78 MB. Todas las llamadas
 siguientes se responden en local, en milisegundos.
 
 Cosas que puedes pedir una vez conectado (ejemplos de prompts, no respuestas grabadas):
@@ -167,7 +167,7 @@ GitHub Container Registry, con git y una copia de leyes-mx adentro, así que res
 argumentos:
 
 ```bash
-docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.4
+docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.5
 ```
 
 **Cualquier otro cliente MCP**: ejecuta `mcp-leyes` por stdio, o
@@ -203,7 +203,7 @@ están anotadas como de solo lectura.
 flowchart LR
     A["Claude o cualquier<br/>cliente MCP"] -- "stdio / HTTP" --> B["mcp-leyes<br/>herramientas, prompts,<br/>recursos"]
     B --> C["índice SQLite<br/>rangos de líneas, huellas<br/>y fechas de notas por versión"]
-    B --> D[("clon bare de git<br/>de leyes-mx<br/>661 versiones")]
+    B --> D[("clon bare de git<br/>de leyes-mx<br/>1,784 versiones")]
     C -.->|"se construye una vez desde"| D
     D -- "git log<br/>git cat-file --batch" --> B
     D -- "git fetch<br/>máximo una vez al día" --> E[("github.com/<br/>BEG-lag/leyes-mx")]
@@ -226,7 +226,7 @@ Medido el 17-11-2026: clon bare completo 1.4 s, descarga perezosa de un blob 0.7
 **Un índice SQLite pequeño.** La primera vez (y cada vez que el clon avanza), cada versión nueva
 se analiza una sola vez: el rango de líneas de cada artículo y de cada bloque de transitorios,
 una huella de su texto que ignora espacios y las fechas DOF que citan las notas editoriales de
-la Cámara (`*Párrafo reformado DOF 01-05-2019*`). Eso toma unos 10 s para las 661 versiones y
+la Cámara (`*Párrafo reformado DOF 01-05-2019*`). Eso toma unos 19 s para las 1,784 versiones y
 permite responder "cuándo cambió este artículo" o "qué tocó esta reforma" sin leer todas las
 versiones. Los textos siempre se leen de git; el índice solo dice dónde buscar.
 
