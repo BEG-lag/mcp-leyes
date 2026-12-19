@@ -549,6 +549,14 @@ class Corpus:
             return laws[alias]
         if len(query) >= 4:
             matches = [law for law in laws.values() if query in fold(law.title)]
+            # "Ley General de Salud" is also part of the title of its regulations: the full
+            # title wins, and then the law unless a regulation was asked for.
+            exact = [law for law in matches if fold(law.title).strip(" .") == query]
+            statutes = [law for law in matches if not fold(law.title).startswith("reglamento")]
+            if exact:
+                matches = exact
+            elif statutes and not query.startswith("reglamento"):
+                matches = statutes
             if len(matches) == 1:
                 return matches[0]
             if len(matches) > 1:
