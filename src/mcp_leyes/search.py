@@ -44,13 +44,18 @@ def _term_pattern(term: str) -> re.Pattern[str]:
 
 
 def parse_query(text: str) -> Query:
-    """Words are ANDed prefixes; "quoted phrases" stay together; -word excludes."""
+    """Words are ANDed prefixes; "quoted phrases" stay together; -word excludes; ``OR``, in
+    capitals, joins the terms at its sides."""
     raw = normalize_space(text or "")
     if not raw:
         raise QueryError("La búsqueda está vacía. Ejemplo: 'subcontratación', '\"caso fortuito\"'.")
     include: list[re.Pattern[str]] = []
     exclude: list[re.Pattern[str]] = []
+    either = False
     for m in _QUOTED.finditer(raw):
+        if m[2] in ("OR", "|"):
+            either = bool(include)
+            continue
         phrase = m[1] or m[2]
         negative = False
         if m[2] and phrase.startswith("-") and len(phrase) > 1:
@@ -58,7 +63,11 @@ def parse_query(text: str) -> Query:
         phrase = phrase.strip(".,;:()¿?¡!")
         if len(fold(phrase).strip()) < 2:
             continue
-        (exclude if negative else include).append(_term_pattern(phrase))
+        pattern = _term_pattern(phrase)
+        if either and not negative:
+            pattern = re.compile(f"{include.pop().pattern}|{pattern.pattern}")
+        either = False
+        (exclude if negative else include).append(pattern)
     if not include:
         raise QueryError("Usa al menos una palabra de 2 letras o más.")
     return Query(raw=raw, patterns=tuple(include), excluded=tuple(exclude))

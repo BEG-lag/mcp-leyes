@@ -5,7 +5,7 @@ where every article and every block of transitorios starts and ends, plus a
 fingerprint of its text and the DOF dates cited by its editorial notes. That is
 enough to answer "which version was in force on this date", "when did this
 article change" and "what did this reform touch" without reading every blob,
-and it keeps the cache small (a few MB next to a 4 MB clone).
+and it keeps the cache small (some 60 MB next to a 30 MB clone).
 """
 
 from __future__ import annotations
@@ -20,11 +20,14 @@ from pathlib import Path
 
 from .articles import Anomalies, ParsedLaw, Section
 from .commits import CommitInfo
+from .vigencia import Validity, read_validity
 
 # 2: corrections to the copy are no longer versions. 3: labels such as "58-1" and "31-A-1",
 # and a digest that ignores the marks left in place of pictures.
 # 4: "Sexties", and a digest that ignores the headings that older versions left in articles.
-SCHEMA_VERSION = "6"
+# 7: what each version says about its validity, and a digest that ignores the symbols, bullets
+# and table rows that leyes-mx lost before December 2026.
+SCHEMA_VERSION = "7"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -41,6 +44,7 @@ CREATE TABLE IF NOT EXISTS versions (
     title TEXT NOT NULL,
     articles INTEGER NOT NULL,
     anomalies TEXT NOT NULL,
+    validity TEXT NOT NULL,
     UNIQUE (slug, commit_sha)
 );
 CREATE INDEX IF NOT EXISTS versions_slug ON versions (slug, dof_date);
@@ -77,6 +81,7 @@ class VersionRow:
     title: str
     articles: int
     anomalies: Anomalies
+    validity: Validity
 
     @property
     def short(self) -> str:
@@ -113,6 +118,7 @@ def _version(row: sqlite3.Row) -> VersionRow:
         title=row["title"],
         articles=row["articles"],
         anomalies=Anomalies.from_dict(json.loads(row["anomalies"])),
+        validity=Validity.from_dict(json.loads(row["validity"])),
     )
 
 
@@ -208,15 +214,20 @@ class Index:
         author: str,
         info: CommitInfo,
         parsed: ParsedLaw | None,
+        text: str = "",
     ) -> int:
         """Insert one version and its sections (no commit; call :meth:`commit`)."""
         sections: list[Section] = parsed.sections if parsed else []
         front = _jsonable(parsed.front_matter) if parsed else {}
+        validity = Validity()
+        if parsed:
+            body = text.split("\n---\n", 1)[-1] if text.startswith("---\n") else text
+            validity = read_validity(body, str(front.get("title") or parsed.title), front)
         with self._lock:
             cur = self._db.execute(
                 "INSERT OR IGNORE INTO versions (slug, commit_sha, blob, dof_date, committed, "
-                "author, info, front_matter, title, articles, anomalies) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "author, info, front_matter, title, articles, anomalies, validity) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     slug,
                     commit,
@@ -229,6 +240,7 @@ class Index:
                     parsed.title if parsed else "",
                     len(parsed.articles) if parsed else 0,
                     json.dumps(parsed.anomalies().to_dict() if parsed else {}),
+                    json.dumps(validity.to_dict(), ensure_ascii=False),
                 ),
             )
             if cur.rowcount == 0:  # another process indexed it first

@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 
 from .commits import Decree
 from .corpus import (
+    OUT,
     ArticleDiff,
     ArticleText,
     History,
@@ -21,6 +22,7 @@ from .dates import MEXICO_CITY, dmy
 from .diffing import LEGEND, unified_diff, word_diff
 from .index import VersionRow
 from .textutil import normalize_space, truncate
+from .vigencia import entry_sentence
 
 FOOTER = (
     "_No oficial. Solo el DOF es fuente auténtica. No es asesoría legal. Textos: versiones "
@@ -80,6 +82,38 @@ def _version_line(version: VersionRow, commit_url: str) -> str:
     return f"DOF {dmy(version.dof_date)} · {version.info.subject} · commit {commit}"
 
 
+def _state(pick: Pick) -> str:
+    """How the version stands on the day asked for: only a text in force is "aplicable"."""
+    day = dmy(pick.requested)
+    if pick.in_force:
+        return f"publicado al {day}, que todavía no rige (entra en vigor el {dmy(pick.in_force)})"
+    if pick.out:
+        return f"de una ley {OUT[pick.out]}, consultado al {day}"
+    if pick.unsure:
+        return f"publicado al {day} (revisa si toda la reforma ya rige)"
+    return f"aplicable al {day}"
+
+
+def _alerts(items: list[str]) -> str:
+    seen = list(dict.fromkeys(items))
+    return "\n>\n".join(f"> {item}" for item in seen)
+
+
+def _page(text: str, offset: int, max_chars: int) -> tuple[str, str]:
+    """A part of a long text, cut between paragraphs, and how to ask for the next one."""
+    total = len(text)
+    if offset <= 0 and total <= max_chars:
+        return text, ""
+    start = min(max(offset, 0), total)
+    end = min(start + max_chars, total)
+    if end < total:
+        cut = text.rfind("\n", start + max_chars // 2, end)
+        end = cut + 1 if cut > 0 else end
+    note = f"_Parte del texto: caracteres {start:,} a {end:,} de {total:,}."
+    note += f" Sigue con offset={end}._" if end < total else " Es la última parte._"
+    return text[start:end].strip("\n"), note
+
+
 def _join(*parts: str) -> str:
     return "\n\n".join(p.strip("\n") for p in parts if p and p.strip()) + "\n"
 
@@ -106,16 +140,21 @@ def render_laws(laws: list[Law], status: dict) -> str:
                 "| Abrev. | Ley | Última reforma (DOF) | Artículos | Versiones | Desde |\n"
                 "|---|---|---|---:|---:|---|"
             )
-        last = dmy(law.last_reform_dof) if law.last_reform_dof else "sin reformas"
-        if law.index_date and law.last_version and law.index_date > law.last_version:
+        last = dmy(law.last_decree_dof) if law.last_decree_dof else "sin reformas"
+        if law.last_reform_dof and law.last_reform_dof != law.last_decree_dof:
+            last += f" (act. {dmy(law.last_reform_dof)})"
+        if law.behind:
             last += f" (índice LeyesBiblio: {dmy(law.index_date)}, aún no en el texto)"
+        mark = {"invalidada": " **(invalidada por la SCJN)**", "abrogada": " **(abrogada)**"}
         lines[-1] += (
-            f"\n| {law.abbreviation} (`{law.slug}`) | {law.title} | {last} | {law.articles:,} | "
-            f"{law.versions} | {dmy(law.first_version)} |"
+            f"\n| {law.abbreviation} (`{law.slug}`) | {law.title}{mark.get(law.status, '')} | "
+            f"{last} | {law.articles:,} | {law.versions} | {dmy(law.first_version)} |"
         )
     lines.append(
         "Usa la abreviatura o el slug en las demás herramientas. «Desde» es la versión más "
-        "antigua archivada: no hay texto anterior a esa fecha."
+        "antigua archivada: no hay texto anterior a esa fecha. «act.» es una actualización "
+        "posterior a la última reforma: cantidades, una sentencia o una fe de erratas. No están "
+        "las leyes ya abrogadas."
     )
     lines.append(FOOTER)
     return _join(*lines)
@@ -140,16 +179,25 @@ def _pick_warnings(pick: Pick) -> list[str]:
     return [*pick.warnings, *pick.notes]
 
 
-def render_article(a: ArticleText, *, commit_url: str, since_url: str | None) -> str:
+def render_article(
+    a: ArticleText,
+    *,
+    commit_url: str,
+    since_url: str | None,
+    offset: int = 0,
+    max_chars: int = 40_000,
+) -> str:
     law, pick, version = a.law, a.pick, a.pick.version
     label = normalize_space(a.section.label)
     where = " › ".join([f"**{law.title}**", *a.context])
     head = [
         f"# {law.abbreviation} · {label}",
         where,
-        f"Texto aplicable al {dmy(pick.requested)}: versión DOF {dmy(version.dof_date)} "
+        _alerts(pick.alerts),
+        f"Texto {_state(pick)}: versión DOF {dmy(version.dof_date)} "
         f"(commit {_commit(commit_url, version)}).",
     ]
+    text, part = _page(a.text or "_(sin texto)_", offset, max_chars)
     provenance = [f"Versión: {_version_line(version, commit_url)}"]
     if version.info.decrees:
         decrees = version.info.decrees
@@ -197,9 +245,11 @@ def render_article(a: ArticleText, *, commit_url: str, since_url: str | None) ->
         )
     return _join(
         *head,
+        part,
         "---",
-        a.text or "_(sin texto)_",
+        text,
         "---",
+        part,
         "**Procedencia**\n\n" + _bullets(provenance),
         _warnings(warnings),
         f"> {EFFECTIVE_NOTE}",
@@ -323,6 +373,9 @@ def render_history(h: History, *, commit_url) -> str:
 # -------------------------------------------------------------------- diffs
 
 
+MAX_REFORM_CHARS = 40_000
+
+
 def _diff_body(old: str, new: str, mode: str, old_name: str, new_name: str) -> str:
     if mode == "unified":
         text = unified_diff(old, new, old_name, new_name)
@@ -336,8 +389,9 @@ def render_article_diff(d: ArticleDiff, *, mode: str, commit_url) -> str:
     label = normalize_space((d.new or d.old).section.label)  # type: ignore[union-attr]
     head = [
         f"# {law.abbreviation} · {label} · DOF {dmy(ov.dof_date)} → DOF {dmy(nv.dof_date)}",
-        f"Comparación entre el texto aplicable al {dmy(d.old_pick.requested)} (versión DOF "
-        f"{dmy(ov.dof_date)}, {_commit(commit_url(ov), ov)}) y al {dmy(d.new_pick.requested)} "
+        _alerts(d.new_pick.alerts),
+        f"Comparación entre el texto {_state(d.old_pick)} (versión DOF "
+        f"{dmy(ov.dof_date)}, {_commit(commit_url(ov), ov)}) y el texto {_state(d.new_pick)} "
         f"(versión DOF {dmy(nv.dof_date)}, {_commit(commit_url(nv), nv)}).",
     ]
     if ov.id == nv.id:
@@ -361,6 +415,12 @@ def render_article_diff(d: ArticleDiff, *, mode: str, commit_url) -> str:
             mode,
             f"{label} DOF {dmy(ov.dof_date)}",
             f"{label} DOF {dmy(nv.dof_date)}",
+        )
+    if len(body) > MAX_REFORM_CHARS:
+        body, _ = _page(body, 0, MAX_REFORM_CHARS)
+        body += (
+            f"\n\n_(comparación recortada a {MAX_REFORM_CHARS:,} caracteres; las dos versiones "
+            "completas están en las ligas)_"
         )
     between = ""
     if d.changes_between:
@@ -392,9 +452,6 @@ def render_article_diff(d: ArticleDiff, *, mode: str, commit_url) -> str:
     )
 
 
-MAX_REFORM_CHARS = 40_000
-
-
 def render_reform_diff(r: ReformDiff, *, mode: str, limit: int, offset: int, commit_url) -> str:
     law, v, p = r.law, r.version, r.previous
     decrees: list[str] = []
@@ -407,6 +464,13 @@ def render_reform_diff(r: ReformDiff, *, mode: str, limit: int, offset: int, com
             )
     elif r.matching_decrees:
         decrees = [_decree_line(d, 220) for d in r.matching_decrees]
+    force = ""
+    if day := v.validity.entries.get(r.reform_date):
+        force = f"**Entra en vigor el {dmy(day)}**, según su transitorio."
+        if r.reform_date in v.validity.exceptions:
+            force += " Exceptúa alguna disposición: revísalo con `transitorios`."
+    elif term := v.validity.terms.get(r.reform_date):
+        force = f"**Entrada en vigor, según su transitorio:** «{truncate(term.rstrip('.'), 400)}»."
     counts = {
         k: sum(1 for c in r.changed if c.change == k)
         for k in ("modificado", "añadido", "eliminado")
@@ -512,6 +576,7 @@ def render_reform_diff(r: ReformDiff, *, mode: str, limit: int, offset: int, com
         f"# {law.abbreviation} · reforma DOF {dmy(r.reform_date)}",
         f"**{law.title}**",
         ("Decreto(s) publicado(s) ese día:\n\n" + _bullets(decrees)) if decrees else "",
+        force,
         f"Comparación: versión DOF {dmy(p.dof_date)} ({_commit(commit_url(p), p)}) → versión "
         f"DOF {dmy(v.dof_date)} ({_commit(commit_url(v), v)}).",
         "**Resumen**\n\n" + _bullets(summary),
@@ -531,7 +596,8 @@ def render_reform_diff(r: ReformDiff, *, mode: str, limit: int, offset: int, com
 def render_search(res: SearchResult) -> str:
     per_law = ", ".join(f"{k} {v}" for k, v in sorted(res.per_law.items(), key=lambda kv: -kv[1]))
     lines = [
-        f"# Búsqueda: `{res.query.raw}` · texto aplicable al {dmy(res.requested)}",
+        f"# Búsqueda: `{res.query.raw}` · textos publicados al {dmy(res.requested)}",
+        _alerts(res.alerts),
         f"{res.total} coincidencia(s) en {len(res.per_law)} ley(es)"
         + (f" ({per_law})" if per_law else "")
         + f". Se revisaron {res.scanned_sections:,} secciones de {res.scanned_laws} ley(es)."
@@ -545,6 +611,9 @@ def render_search(res: SearchResult) -> str:
         label = normalize_space(hit.section.label)
         if hit.section.kind == "transitorios":
             label = "Transitorios: " + truncate(label, 90)
+        state = res.not_in_force.get(hit.law.slug)
+        if state:
+            label += f" ({state})"
         lines.append(
             f"{n}. **{hit.law.abbreviation} · {label}** · versión DOF "
             f"{dmy(hit.version.dof_date)} · [ver]({hit.link})\n   {hit.snippet}"
@@ -558,7 +627,8 @@ def render_search(res: SearchResult) -> str:
         lines.append("Sin versión archivada a esa fecha: " + ", ".join(res.skipped) + ".")
     lines.append(
         "Búsqueda sin acentos ni mayúsculas; cada palabra es un prefijo y todas deben aparecer "
-        "en el mismo artículo. Usa get_article para el texto completo."
+        "en el mismo artículo, salvo las que separes con OR. Usa get_article para el texto "
+        "completo."
     )
     lines.append(FOOTER)
     return _join(*lines)
@@ -634,7 +704,9 @@ def render_reforms(r: Reforms, *, limit: int, commit_url) -> str:
 # ------------------------------------------------------------- transitorios
 
 
-def render_transitorios(t: Transitorios, *, max_chars: int, commit_url: str) -> str:
+def render_transitorios(
+    t: Transitorios, *, max_chars: int, commit_url: str, offset: int = 0
+) -> str:
     law, pick = t.law, t.pick
     which = (
         "del texto original" if t.decree_date is None else f"del decreto DOF {dmy(t.decree_date)}"
@@ -642,7 +714,7 @@ def render_transitorios(t: Transitorios, *, max_chars: int, commit_url: str) -> 
     head = [
         f"# {law.abbreviation} · transitorios {which}",
         f"Según la versión DOF {dmy(pick.version.dof_date)} (commit "
-        f"{_commit(commit_url, pick.version)}), aplicable al {dmy(pick.requested)}.",
+        f"{_commit(commit_url, pick.version)}), consultada al {dmy(pick.requested)}.",
     ]
     if not t.blocks:
         near = ", ".join(dmy(d) for d in t.nearby)
@@ -653,22 +725,21 @@ def render_transitorios(t: Transitorios, *, max_chars: int, commit_url: str) -> 
             "posterior a su publicación; prueba con una fecha más reciente."
         )
         return _join(*head, msg, FOOTER)
-    blocks = []
-    budget = max_chars
-    for section, text, link in t.blocks:
-        body = text
-        cut = ""
-        if len(body) > budget:
-            body = truncate(body, max(budget, 500))
-            cut = (
-                f"\n\n_(texto recortado a {max(budget, 500):,} caracteres; ver completo en GitHub)_"
-            )
-        budget = max(0, budget - len(body))
-        blocks.append(
-            f"## {truncate(normalize_space(section.label), 300)}\n\n{body}{cut}\n\n"
-            f"[leyes/{law.slug}.md, líneas {section.line_start}-{section.line_end}]({link})"
+    # In a long decree the entry into force is at the very end (LISR, 13-11-2026: after 103,000
+    # characters): it goes first, whatever part is asked for.
+    entries = [s for _, text, _ in t.blocks if (s := entry_sentence(text))]
+    entry = ""
+    if entries:
+        entry = "**Entrada en vigor, según el propio texto**\n\n" + "\n".join(
+            f"> {truncate(s, 600)}" for s in dict.fromkeys(entries)
         )
-    return _join(*head, *blocks, _warnings(_pick_warnings(pick)), FOOTER)
+    full = "\n\n".join(
+        f"## {truncate(normalize_space(section.label), 300)}\n\n{text}\n\n"
+        f"[leyes/{law.slug}.md, líneas {section.line_start}-{section.line_end}]({link})"
+        for section, text, link in t.blocks
+    )
+    body, part = _page(full, offset, max_chars)
+    return _join(*head, entry, part, body, part, _warnings(_pick_warnings(pick)), FOOTER)
 
 
 # ---------------------------------------------------------------- full text
@@ -678,10 +749,11 @@ def render_law_text(pick: Pick, body: str, commit_url: str) -> str:
     law, v = pick.law, pick.version
     head = [
         f"<!-- mcp-leyes: {law.abbreviation}, versión DOF {v.dof_date.isoformat()}, commit "
-        f"{v.commit}, aplicable al {pick.requested.isoformat()} -->",
-        f"> **{law.title}** · versión DOF {dmy(v.dof_date)} ({_commit(commit_url, v)}), "
-        f"aplicable al {dmy(pick.requested)}. {EFFECTIVE_NOTE}",
+        f"{v.commit}, consultada al {pick.requested.isoformat()} -->",
+        f"> **{law.title}** · texto {_state(pick)}: versión DOF {dmy(v.dof_date)} "
+        f"({_commit(commit_url, v)}). {EFFECTIVE_NOTE}",
     ]
+    head += [f"> {a}" for a in pick.alerts]
     for w in _pick_warnings(pick):
         head.append(f"> Advertencia: {w}")
     head.append(f"> {FOOTER}")

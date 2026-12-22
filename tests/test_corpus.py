@@ -170,7 +170,8 @@ def test_the_same_version_committed_twice_is_one_version(source_copy, tmp_path) 
         assert [v.dof_date for v in versions].count(date(2027, 1, 5)) == 1
         assert versions[-1].commit == again != last  # the last text stands...
         assert [d.dof_date for d in versions[-1].info.decrees] == [
-            date(2027, 1, 5)
+            date(2021, 2, 1),  # listed by data/reformas, with no version of its own
+            date(2027, 1, 5),
         ]  # ...and the decrees
         assert not versions[-1].info.corrections
     finally:
@@ -296,7 +297,7 @@ def test_laws_and_resolution(corpus) -> None:
     assert corpus.resolve_law("LFPR").slug == "lfpr"
     assert corpus.resolve_law("Ley Federal de Pruebas").slug == "lfpr"
     assert corpus.resolve_law("pruebas").slug == "lfpr"
-    with pytest.raises(NotFoundError, match="Disponibles: LFPr, LOtra"):
+    with pytest.raises(NotFoundError, match="Usa list_laws"):
         corpus.resolve_law("xyz")
 
 

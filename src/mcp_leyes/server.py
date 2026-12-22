@@ -39,9 +39,9 @@ log = logging.getLogger("mcp_leyes")
 
 INSTRUCTIONS = """\
 Point-in-time access to the Mexican federal laws tracked by the leyes-mx git repository (the
-Constitution, federal codes and laws: 318 laws and 1,784 versions as of December 2026; 242 laws
-have history, the rest only their current text; plus 138 regulations of those laws, such as RLISR
-or RCFF, in their current text). Every version is a commit dated on its publication in the
+Constitution, federal codes and laws: some 320 laws, most of them with history, plus 138
+regulations of those laws, such as RLISR or RCFF, in their current text). Laws already abrogated
+are not there. Every version is a commit dated on its publication in the
 Diario Oficial de la Federación (DOF).
 
 Typical flow: list_laws (abbreviations) -> get_article(law, article, date) for the exact text
@@ -52,11 +52,12 @@ reforms lists the reform decrees of a law.
 Laws accept the abbreviation (LFT, CPEUM, LGSM) or slug (lft). Articles accept '27', '3o. Bis',
 '15-A', '353-Ñ', '29-A Bis'. Dates accept YYYY-MM-DD, DD-MM-YYYY or 'hoy'/'today'.
 
-Always relay the caveats the tools print: the date of a version is its DOF publication, not its
-entry into force; history starts at the oldest archived copy; several reforms between two
-archived copies are grouped in one version. Cite the GitHub line link and the DOF date. Texts
-are the Cámara de Diputados' consolidated versions: unofficial, only the DOF is authoritative,
-and nothing here is legal advice.
+Always relay the caveats the tools print, first of all the ones before the text ("Todavía no
+rige", "invalidada", "ejercicio fiscal"): a text can be published and not in force. The date of a
+version is its DOF publication, not its entry into force; history starts at the oldest archived
+copy; several reforms between two archived copies are grouped in one version. Cite the GitHub
+line link and the DOF date. Texts are the Cámara de Diputados' consolidated versions: unofficial,
+only the DOF is authoritative, and nothing here is legal advice.
 """
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}
@@ -141,20 +142,33 @@ def get_article(
         str,
         Field(
             description="Date the text should reflect (YYYY-MM-DD, DD-MM-YYYY or 'hoy'). "
-            "Returns the latest version published in the DOF on or before that day."
+            "Returns the latest version published in the DOF on or before that day, and says "
+            "so first if it was not in force yet, or not any more."
         ),
     ] = "hoy",
+    max_chars: Annotated[
+        int, Field(description="Maximum characters of text.", ge=1000, le=100_000)
+    ] = 40_000,
+    offset: Annotated[
+        int, Field(description="Start at this character, for a long article.", ge=0)
+    ] = 0,
 ) -> str:
     """Exact text of one article as it stood on a date, with the DOF date and commit of the
     version, the decree(s) that version reflects, since when the article has this wording, and
-    a link to the exact lines on GitHub at that commit."""
+    a link to the exact lines on GitHub at that commit. If the text was not in force that day
+    (deferred reform, budget of another year, law invalidated or abrogated), it says so before
+    the text: relay it."""
 
     def run() -> str:
         corpus = get_corpus()
         found = corpus.article(law, article, parse_date(date))
         since_url = corpus.commit_link(found.since) if found.since else None
         return render_article(
-            found, commit_url=corpus.commit_link(found.pick.version), since_url=since_url
+            found,
+            commit_url=corpus.commit_link(found.pick.version),
+            since_url=since_url,
+            offset=offset,
+            max_chars=max_chars,
         )
 
     return _guard(run)
@@ -231,7 +245,8 @@ def search(
         str,
         Field(
             description="Words to find (accent and case insensitive, each word is a prefix, all "
-            'must appear in the same article). Use "quotes" for phrases and -word to exclude. '
+            'must appear in the same article). Use "quotes" for phrases, -word to exclude and OR '
+            "(in capitals) between alternatives. "
             "Example: 'subcontrat \"servicios especializados\"'."
         ),
     ],
@@ -299,16 +314,23 @@ def transitorios(
     max_chars: Annotated[
         int, Field(description="Maximum characters of text.", ge=1000, le=100_000)
     ] = 20_000,
+    offset: Annotated[
+        int, Field(description="Start at this character, for a long decree.", ge=0)
+    ] = 0,
 ) -> str:
     """Transitory articles (entry into force, deadlines, repeals) of the original text of a law
-    or of one reform decree, as kept at the end of the consolidated text."""
+    or of one reform decree, as kept at the end of the consolidated text. The sentence about the
+    entry into force comes first; a long decree is read in parts with offset."""
 
     def run() -> str:
         corpus = get_corpus()
         decree = parse_date(decree_date, default_today=False) if decree_date else None
         result = corpus.transitorios(law, decree, parse_date(date))
         return render_transitorios(
-            result, max_chars=max_chars, commit_url=corpus.commit_link(result.pick.version)
+            result,
+            max_chars=max_chars,
+            offset=offset,
+            commit_url=corpus.commit_link(result.pick.version),
         )
 
     return _guard(run)
@@ -326,8 +348,9 @@ def transitorios(
 def law_resource(law: str, date: str) -> str:
     def run() -> str:
         corpus = get_corpus()
-        found = corpus.resolve_law(law)
-        pick = corpus.pick(found, parse_date(date))
+        day = parse_date(date)
+        found = corpus.resolve_law(law, day)
+        pick = corpus.pick(found, day)
         _, lines, start = split_front_matter(corpus.file_text(pick.version))
         body = "\n".join(lines[start:])
         return render_law_text(pick, body, corpus.commit_link(pick.version))

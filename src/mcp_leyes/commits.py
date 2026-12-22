@@ -16,10 +16,10 @@ indented link, then ``Texto consolidado: URL`` and ``Copia archivada: URL``.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
-from .dates import parse_dof_dates
+from .dates import dmy, parse_dof_dates
 
 _BULLET_DATE = re.compile(r"\(DOF\s+(\d{2}-\d{2}-\d{4})\)\s*$")
 _URL = re.compile(r"https?://\S+")
@@ -66,7 +66,9 @@ class CommitInfo:
     def grouped(self) -> bool:
         """True when one commit carries several decrees published on different days."""
         days = {d.dof_date for d in self.decrees if d.dof_date}
-        return len(days) > 1 or (
+        if days:
+            return len(days) > 1
+        return (
             self.first_date is not None
             and self.last_date is not None
             and self.first_date != self.last_date
@@ -101,6 +103,43 @@ class CommitInfo:
             last_date=day("last_date"),
             corrections=list(data.get("corrections", [])),
         )
+
+
+_NO_DECREE_NOTE = re.compile(r"sin un decreto listado", re.IGNORECASE)
+
+
+def with_listed_decrees(
+    info: CommitInfo, abbreviation: str, day: date, listed: list[Decree]
+) -> CommitInfo:
+    """The decrees of a version according to ``data/reformas``, not to its commit message.
+
+    The first import of leyes-mx lost decrees of LeyesBiblio: 156 messages cite them wrong, and
+    116 say that there is none. The list was fixed later; the messages of git cannot be.
+    """
+    if not listed:
+        return info
+    known = {d.dof_date for d in listed}
+    # What the message has of the same day and is not a decree: new amounts, a ruling.
+    same_day = [d for d in info.decrees if d.dof_date == day and day not in known]
+    decrees = sorted([*listed, *same_day], key=lambda d: d.dof_date or day)
+    days = sorted({d.dof_date for d in decrees if d.dof_date})
+    subject = info.subject
+    if {d.dof_date for d in info.decrees} != set(days):
+        if len(days) > 1:
+            subject = f"{abbreviation}: reformas DOF {dmy(days[0])} a {dmy(days[-1])}"
+        elif len(decrees) > 1:
+            subject = f"{abbreviation}: {len(decrees)} decretos de reforma, DOF {dmy(days[0])}"
+        else:
+            subject = f"{abbreviation}: reforma DOF {dmy(days[0])}"
+    return replace(
+        info,
+        subject=subject,
+        kind=_kind(subject),
+        decrees=decrees,
+        notes=[n for n in info.notes if not _NO_DECREE_NOTE.search(n)],
+        first_date=min(days[0], day),
+        last_date=day,
+    )
 
 
 def _kind(subject: str) -> str:

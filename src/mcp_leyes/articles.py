@@ -355,17 +355,28 @@ def _without_trailing_headings(text: str) -> str:
     return _TRAILING_HEADING_RE.sub("", text)
 
 
+# Until December 2026 leyes-mx lost what Word keeps outside of the text: an inserted symbol was a
+# "(" or nothing ("(9" for "Δ9"), bullets were missing, and some rows of a table were joined. The
+# signs that can differ for that reason do not count.
+_LOST_BY_WORD = str.maketrans(dict.fromkeys("•(≤∇∑|" + "".join(map(chr, range(0x391, 0x3CA)))))
+_TABLE_RULE_RE = re.compile(r"^\|[-:| \t]+$", re.MULTILINE)
+
+
 def digest(text: str) -> str:
     """Fingerprint of an article's text, insensitive to whitespace, to the "lV." typo and
     to the marks that leyes-mx leaves in place of pictures. A heading left at the end of the
-    article by older versions does not count either.
+    article by older versions does not count either, nor what the old conversion lost.
 
     Only for comparing versions: the text served is always the one in git.
     """
     plain = _fix_roman_labels(_without_trailing_headings(text))
     if not _ITEM_K_RE.search(plain):
         plain = _ROMAN_ALL_LOWER_RE.sub(lambda m: m[0].replace("l", "I"), plain)
-    plain = normalize_space(_IMAGE_MARK_RE.sub("", plain))
+    plain = _IMAGE_MARK_RE.sub("", plain)
+    if "|" in plain:
+        plain = _TABLE_RULE_RE.sub("", plain)
+    # Without spaces: a sign that goes away can leave one behind.
+    plain = "".join(plain.translate(_LOST_BY_WORD).split())
     return hashlib.sha1(plain.encode("utf-8")).hexdigest()[:16]
 
 
