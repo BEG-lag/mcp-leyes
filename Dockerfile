@@ -7,7 +7,7 @@
 #   docker run --rm -p 8000:8000 ghcr.io/beg-lag/mcp-leyes:1.0.7 \
 #     --transport http --host 0.0.0.0 --port 8000                      # streamable HTTP
 #
-# The image carries a snapshot of leyes-mx (bare clone plus index, about 30 MB), so it
+# The image carries a snapshot of leyes-mx (bare clone plus index, about 90 MB), so it
 # answers from the first call even with --network none. With network it fetches new
 # reforms at most once a day. Mount a volume on /home/mcp/.cache/mcp-leyes to keep
 # updates between runs. Build with --build-arg LEYES_SNAPSHOT=0 to skip the snapshot.

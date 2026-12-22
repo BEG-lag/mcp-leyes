@@ -25,14 +25,16 @@
 Claude and other AI agents *point-in-time* access to Mexican federal law: the exact text of an
 article as it stood on any date, every change it went through, word-level diffs of what a reform
 did, full-text search over the laws as they read on a given day, and the reform timeline of each
-law. It reads the public [leyes-mx](https://github.com/BEG-lag/leyes-mx) repository, where 318
-federal laws are Markdown files and each of their 1,784 versions is a git commit dated on
-its publication in the *Diario Oficial de la Federación* (DOF).
+law. It reads the public [leyes-mx](https://github.com/BEG-lag/leyes-mx) repository, where 320
+federal laws are Markdown files and each of their 1,793 versions is a git commit dated on
+its publication in the *Diario Oficial de la Federación* (DOF), plus 138 regulations of those
+laws in their current text.
 
 Lawyers ask "what did article 27 say in 2013?" or "what exactly did the 2019 labor reform change?"
 all the time. Answering from memory is how a model ends up citing a repealed paragraph. This
 server answers from the archived text, cites the DOF date, the decree and the line on GitHub,
-and says what the archive cannot know.
+and says what the archive cannot know. It also says, before the text, when it is not in force:
+a reform published in November can start on January 1st.
 
 **Only want to check the citations in a document?** Nothing to install: open it in
 [verifica-citas](https://beg-lag.github.io/verifica-citas/), which uses the same data, runs in your
@@ -121,11 +123,11 @@ Texto aplicable al 01-06-2019: versión DOF 22-06-2018 (commit [`2ed3ea7`](https
 The transcript also has the full history of article 27 (10 changes in 44 versions, two of them
 flagged as editorial corrections), the transitorios of the 2019 decree, a search for
 `subcontrat "servicios especializados"`, the LFT reform timeline, the LISR reform of
-13-11-2026 that is not consolidated yet, and a Código de Comercio version whose source skips
+13-11-2026, which on the day of the recording was not consolidated yet, and a Código de Comercio version whose source skips
 article 291.
 
-**First sync:** about 19 s of indexing for 1,784 versions, plus the download of leyes-mx from GitHub;
-the cache then takes 78 MB. Every later call is answered locally, in
+**First sync:** about 40 s of indexing for 1,931 versions (laws and regulations), plus the
+download of leyes-mx from GitHub; the cache then takes 91 MB. Every later call is answered locally, in
 milliseconds.
 
 Things you can ask once it is connected (example prompts, not recorded answers):
@@ -160,8 +162,8 @@ claude mcp add leyes -- uvx --from git+https://github.com/BEG-lag/mcp-leyes mcp-
 }
 ```
 
-The first start clones leyes-mx (about 4 MB) and builds the index in a few seconds; after that it
-works offline. To do that ahead of time, run
+The first start clones leyes-mx (about 30 MB) and builds the index in about 40 seconds; after
+that it works offline. To do that ahead of time, run
 `uvx --from git+https://github.com/BEG-lag/mcp-leyes mcp-leyes sync`.
 
 **Docker**: every release publishes a multi-arch image (linux/amd64, linux/arm64) to GitHub
@@ -183,13 +185,13 @@ The metadata for the [MCP Registry](https://registry.modelcontextprotocol.io) li
 | Tool | What it does |
 | --- | --- |
 | `list_laws()` | The catalog: abbreviation, name, last reform, articles, versions in git and the oldest archived version of each law. |
-| `get_article(law, article, date)` | Exact text of an article as it stood on a date (default today): version DOF date and commit, the decrees that version reflects, since when the article reads that way, the editorial notes, a link to the exact lines on GitHub at that commit, and every caveat that applies. |
+| `get_article(law, article, date, max_chars, offset)` | Exact text of an article as it stood on a date (default today), preceded by a notice if it was not in force that day: version DOF date and commit, the decrees that version reflects, since when the article reads that way, the editorial notes, a link to the exact lines on GitHub at that commit, and every caveat that applies. |
 | `article_history(law, article)` | Every version that added, changed, repealed or dropped the article, with its decree. In grouped versions, the decree named by the editorial note; changes that only touch notes or a few words without a reform note are flagged as editorial. |
 | `diff_article(law, article, date_from, date_to, mode)` | What changed between two dates, as a word diff (`[-old-] {+new+}`) or a unified diff, plus the versions in between that touched it. |
 | `diff_reform(law, reform_date, mode, limit, offset)` | What a reform did: articles modified, added and removed, new transitorios and headings, and the diffs, paginated. |
-| `search(query, law, date, limit, include_transitorios)` | Full-text search over the laws as they read on a date. Accent and case insensitive, prefix matching, `"phrases"` and `-exclusions`. |
+| `search(query, law, date, limit, include_transitorios)` | Full-text search over the laws as they read on a date. Accent and case insensitive, prefix matching, `"phrases"`, `-exclusions` and `OR` between alternatives. |
 | `reforms(law, since, limit)` | Reform decrees of a law (number, DOF date, title, PDF) and which version in git carries each one. |
-| `transitorios(law, decree_date, date, max_chars)` | Transitory articles of the original text or of one decree: entry into force, deadlines, repeals. |
+| `transitorios(law, decree_date, date, max_chars, offset)` | Transitory articles of the original text or of one decree: entry into force (first, even in a long decree), deadlines, repeals. |
 
 Also exposed: the prompts **`explain_reform(law, reform_date, audience, language)`** and
 **`trace_article(law, article, language)`**, and the resources `ley://{law}@{date}` (the whole
@@ -204,21 +206,23 @@ law as it stood on a date, Markdown), `ley://{law}/articulo/{article}@{date}`,
 flowchart LR
     A["Claude or any<br/>MCP client"] -- "stdio / HTTP" --> B["mcp-leyes<br/>tools, prompts,<br/>resources"]
     B --> C["SQLite index<br/>article spans, fingerprints<br/>and note dates per version"]
-    B --> D[("bare git clone<br/>of leyes-mx<br/>1,784 versions")]
+    B --> D[("bare git clone<br/>of leyes-mx<br/>1,931 versions")]
     C -.->|"built once from"| D
     D -- "git log<br/>git cat-file --batch" --> B
     D -- "git fetch<br/>at most once a day" --> E[("github.com/<br/>BEG-lag/leyes-mx")]
 ```
 
 **git is the database.** leyes-mx already stores what a point-in-time service needs: one commit
-per archived version of each law, dated on the DOF publication it reflects, with the decrees in
-the commit message. mcp-leyes keeps a bare clone of it and asks git directly: `git log` lists
+per archived version of each law, dated on the DOF publication it reflects. The decrees of
+each version come from `data/reformas`, because 156 commit messages of the first import cite
+them wrong. mcp-leyes keeps a bare clone of it and asks git directly: `git log` lists
 the versions of a law, and one long-lived `git cat-file --batch` process reads any of them.
-Nothing is converted or duplicated, and "the version in force on a date" is simply the last
-commit on or before that date.
+Nothing is converted or duplicated, and "the version of a date" is the last commit on or before
+it. Whether that version was in force is a separate question, read from its transitorios and
+its header.
 
 **A full clone, not `--filter=blob:none`.** A blobless clone looks lighter (0.3 MB against
-4.3 MB), but then every historical version is fetched from GitHub the first time it is read:
+4.3 MB when leyes-mx had 36 laws), but then every historical version is fetched from GitHub the first time it is read:
 about 0.7 s per version, 375 network round trips to build the index, and no answer at all
 offline. The full history of the 36 laws of that time compressed to 4.3 MB (179 MB of text across 375
 versions), so the full clone is both faster and the only way to work offline. Measured on
@@ -226,8 +230,9 @@ versions), so the full clone is both faster and the only way to work offline. Me
 
 **A small SQLite index.** On first use (and whenever the clone moves), each new version is
 parsed once: the line span of every article and every block of transitorios, a whitespace
-insensitive fingerprint of its text, and the DOF dates cited by the Cámara's editorial notes
-(`*Párrafo reformado DOF 01-05-2019*`). That takes about 19 s for all 1,784 versions and answers
+insensitive fingerprint of its text, the DOF dates cited by the Cámara's editorial notes
+(`*Párrafo reformado DOF 01-05-2019*`) and what the text says about its own validity. That
+takes about 40 s for all 1,931 versions and answers
 "when did this article change" or "what did this reform touch" without reading every version.
 Texts are always read from git; the index only says where to look.
 
@@ -242,10 +247,20 @@ mcp-leyes never claims more precision than leyes-mx has, and every tool prints t
 apply to its answer:
 
 - **Publication is not entry into force.** A version's date is the DOF publication of the reform
-  it reflects. When a reform took effect is set by its transitorios, which the `transitorios`
-  tool returns verbatim.
+  it reflects. If its transitorio gives a later fixed date ("el 1 de enero de 2027"), the answer
+  says before the text that it is not in force yet, since when it is, and which date to ask for
+  to read what was. A term that has to be counted ("180 calendar days") is quoted, never
+  computed. Only the main date of each decree is read: a transitorio can defer one article more
+  than the rest, so read them.
+- **Laws that are not in force.** The Cámara still publishes laws the Supreme Court invalidated
+  whole (Ley de Seguridad Interior, for example): their articles come with that notice first. The
+  Ley de Ingresos and the Presupuesto only answer as in force for their own fiscal year.
+- **Abrogated laws are not here.** leyes-mx has the laws the Cámara lists as in force. Asked for
+  one that was abrogated (Ley de Hidrocarburos, LFTR), the server says which law did it and
+  quotes the transitorio, but it does not have the old text.
 - **History starts at the oldest archived copy.** leyes-mx rebuilt the history from Internet
-  Archive captures, so most laws start in 2004 to 2006 (the Ley Agraria in 1993). A date before
+  Archive captures, so most laws with history start in 2006 or before (the Ley Agraria in 1993), and 75
+  laws and all the regulations have only their current text. A date before
   the oldest version is an error that says so, not a guess.
 - **Grouped reforms.** When several reforms were published between two archived copies, one
   commit carries all of them, dated on the latest. For a date inside that gap, the tool warns
@@ -255,16 +270,19 @@ apply to its answer:
 - **Corrections to the copy.** When a person fixes a leyes-mx file (a typing error, a misplaced
   heading), that commit is not a new version: its text replaces that of the version it fixes,
   which keeps its DOF date and its decrees. The answer says so.
-- **Numbering anomalies of the source.** 14 archived versions have article numbering anomalies
-  that come from the source files (13 old Códigos de Comercio type article 291 as `29l`; the
-  2014 Ley Federal de Competencia Económica bundles articles of another law). The index detects
+- **Numbering anomalies of the source.** 29 versions have article numbering anomalies that come
+  from the source files (13 old Códigos de Comercio type article 291 as `29l`, 10 versions of
+  the Ley del IEPS repeat 26-A, 4 of the Ley Federal de Derechos lack 189 and 251, the 2014 Ley
+  Federal de Competencia Económica bundles articles of another law, and a health regulation
+  lacks article 23). The index detects
   them with the same rule leyes-mx uses, and any answer from those versions says so.
 - **Editorial corrections.** The Cámara sometimes fixes spelling or adds notes without a reform.
   `article_history` and `diff_reform` flag changes that only touch notes, or swap a few words
   without a new reform note, as possible editorial corrections instead of reforms.
+- **Copies later than their date.** Two archived versions (LGRA of 27-12-2022 and LGPP of
+  02-03-2023) already carry a Supreme Court ruling of 24-11-2023. The answer says so.
 - **Not consolidated yet.** When LeyesBiblio lists a reform that the consolidated text does not
-  include yet (as of this writing, the LISR reform of 13-11-2026), answers for later dates say
-  so.
+  include yet, answers for later dates say so.
 - **Consolidated texts, not the DOF.** The texts are the Cámara de Diputados' consolidated
   versions, converted by leyes-mx. Consolidation can contain errors; the DOF prevails.
 
@@ -286,7 +304,8 @@ src/mcp_leyes/
   gitrepo.py     git plumbing: bare clone, fetch, log, cat-file --batch
   index.py       SQLite index of article spans per version
   articles.py    leyes-mx headings to articles, ranges and transitorios; numbering checks
-  commits.py     decrees and grouping from leyes-mx commit messages
+  commits.py     decrees and grouping: commit messages, corrected with data/reformas
+  vigencia.py    is a version in force: transitorios, rulings, fiscal years
   diffing.py     paragraph and word diffs, editorial-change detection
   search.py      accent-insensitive query parsing, snippets
   formatting.py  Markdown answers in Spanish
@@ -317,8 +336,10 @@ GHCR. A weekly workflow runs the live tests against the real repository.
 
 ## Limitations
 
-- **Coverage is leyes-mx's**: 318 federal laws and codes; 27 with history, where the Internet
-  Archive kept a copy, and the rest with their current text only. No regulations, NOMs, state law or case law.
+- **Coverage is leyes-mx's**: 320 federal laws and codes, 245 of them with history, where the
+  Internet Archive kept a copy, and the rest with their current text only; and 138 regulations of
+  those laws, in their current text. No abrogated laws, internal regulations of agencies, NOMs,
+  state law or case law.
 - **Article granularity.** Answers are whole articles; fractions and paragraphs are in the text
   but not addressed separately (`27, fracción IV` returns article 27 and says it ignored the
   rest).
