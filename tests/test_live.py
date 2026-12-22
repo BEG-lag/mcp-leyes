@@ -8,6 +8,7 @@ directory to reuse the clone and index between runs.
 from __future__ import annotations
 
 import os
+from collections import Counter
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -50,16 +51,51 @@ def test_corrections_of_the_copy_are_not_reforms(real: Corpus) -> None:
 
 
 def test_known_numbering_anomalies_are_detected(real: Corpus) -> None:
-    """leyes-mx documents 14 archived versions with numbering anomalies from the source."""
+    """leyes-mx documents the versions with numbering anomalies that come from the source."""
     anomalous = [
         (law.slug, v.dof_date)
         for law in real.laws()
         for v in real.versions(law)
         if v.anomalies and v.dof_date < date(2026, 1, 1)
     ]
-    assert len(anomalous) == 14
-    assert sum(1 for slug, _ in anomalous if slug == "ccom") == 13
+    # By law, so that a new law or an older version of another one does not break the test.
+    found = Counter(slug for slug, _ in anomalous)
+    assert found["ccom"] == 13  # article 291 typed as "29l"
+    assert found["lieps"] == 10
+    assert found["lfd"] == 4
     assert ("lfce", date(2014, 5, 23)) in anomalous
+    current = {law.slug for law in real.laws() if real.versions(law)[-1].anomalies}
+    assert current <= {"reg_lgs_msi"}  # its article 23 is missing in the source
+
+
+def test_published_is_not_in_force(real: Corpus) -> None:
+    """The tax reform of 13-11-2026 is in force on 01-01-2027."""
+    before = real.article("lisr", "113-E", date(2026, 12, 22))
+    assert before.pick.in_force == date(2027, 1, 1)
+    assert before.pick.alerts
+    assert real.article("lisr", "113-E", date(2027, 1, 1)).pick.in_force is None
+
+
+def test_a_law_the_court_invalidated_is_not_served_as_valid(real: Corpus) -> None:
+    for slug in ("lsint", "lgmime", "ltpcpimcp"):
+        law = real.resolve_law(slug)
+        assert real.pick(law, date(2026, 12, 22)).out == "invalidada"
+
+
+def test_no_false_warning_of_a_text_behind_the_index(real: Corpus) -> None:
+    """The index gives the day a ruling was notified; the text cites it too."""
+    behind = [law.slug for law in real.laws() if law.behind]
+    assert not set(behind) & {"cfpc", "lissfam", "lsint", "lgmime", "lgpp", "lgsmime"}
+
+
+def test_decrees_come_from_the_list_and_not_from_the_commit(real: Corpus) -> None:
+    """The message of this version says that LeyesBiblio lists no decree for its date."""
+    version = next(
+        v for v in real.versions(real.resolve_law("lisr")) if v.dof_date == date(2021, 11, 12)
+    )
+    assert date(2021, 11, 12) in [d.dof_date for d in version.info.decrees]
+    assert "reforma" in version.info.subject
+    assert not version.info.notes
 
 
 def test_constitution_article_27_before_and_after_the_energy_reform(real: Corpus) -> None:
