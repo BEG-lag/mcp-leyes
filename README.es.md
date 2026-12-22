@@ -173,7 +173,7 @@ GitHub Container Registry, con git y una copia de leyes-mx adentro, así que res
 argumentos:
 
 ```bash
-docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.0.7
+docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.1.0
 ```
 
 **Cualquier otro cliente MCP**: ejecuta `mcp-leyes` por stdio, o
