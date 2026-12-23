@@ -53,10 +53,12 @@ Laws accept the abbreviation (LFT, CPEUM, LGSM) or slug (lft). Articles accept '
 '15-A', '353-Ñ', '29-A Bis'. Dates accept YYYY-MM-DD, DD-MM-YYYY or 'hoy'/'today'.
 
 Always relay the caveats the tools print, first of all the ones before the text ("Todavía no
-rige", "invalidada", "ejercicio fiscal"): a text can be published and not in force. The date of a
+rige", "invalidada", "ejercicio fiscal", "Hay una reforma que este texto no incluye"): a text can
+be published and not in force, or lack a decree that is already in the DOF. The date of a
 version is its DOF publication, not its entry into force; history starts at the oldest archived
 copy; several reforms between two archived copies are grouped in one version. Cite the GitHub
-line link and the DOF date. Texts are the Cámara de Diputados' consolidated versions: unofficial,
+line link and the DOF date. Texts are the Cámara de Diputados' consolidated versions, or
+the DOF for a law just published: unofficial,
 only the DOF is authoritative, and nothing here is legal advice.
 """
 
@@ -156,8 +158,8 @@ def get_article(
     """Exact text of one article as it stood on a date, with the DOF date and commit of the
     version, the decree(s) that version reflects, since when the article has this wording, and
     a link to the exact lines on GitHub at that commit. If the text was not in force that day
-    (deferred reform, budget of another year, law invalidated or abrogated), it says so before
-    the text: relay it."""
+    (deferred reform, budget of another year, law invalidated or abrogated), or a decree already
+    in the DOF changes the article and the text lacks it, it says so before the text: relay it."""
 
     def run() -> str:
         corpus = get_corpus()
@@ -389,6 +391,7 @@ def catalog_resource() -> str:
                 "versions": law.versions,
                 "first_version": law.first_version.isoformat() if law.first_version else None,
                 "last_version": law.last_version.isoformat() if law.last_version else None,
+                "pending_dof": law.pending_dof.isoformat() if law.pending_dof else None,
                 "reforms_url": law.reforms_url,
             }
             for law in laws

@@ -25,8 +25,8 @@
 Claude and other AI agents *point-in-time* access to Mexican federal law: the exact text of an
 article as it stood on any date, every change it went through, word-level diffs of what a reform
 did, full-text search over the laws as they read on a given day, and the reform timeline of each
-law. It reads the public [leyes-mx](https://github.com/BEG-lag/leyes-mx) repository, where 320
-federal laws are Markdown files and each of their 1,793 versions is a git commit dated on
+law. It reads the public [leyes-mx](https://github.com/BEG-lag/leyes-mx) repository, where 322
+federal laws are Markdown files and each of their 1,795 versions is a git commit dated on
 its publication in the *Diario Oficial de la Federación* (DOF), plus 138 regulations of those
 laws in their current text.
 
@@ -126,7 +126,7 @@ flagged as editorial corrections), the transitorios of the 2019 decree, a search
 13-11-2026, which on the day of the recording was not consolidated yet, and a Código de Comercio version whose source skips
 article 291.
 
-**First sync:** about 40 s of indexing for 1,931 versions (laws and regulations), plus the
+**First sync:** about 40 s of indexing for 1,933 versions (laws and regulations), plus the
 download of leyes-mx from GitHub; the cache then takes 91 MB. Every later call is answered locally, in
 milliseconds.
 
@@ -171,7 +171,7 @@ Container Registry, with git and a snapshot of leyes-mx inside, so it answers ev
 `--network none`. In any client config, use `"command": "docker"` with these arguments:
 
 ```bash
-docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.1.0
+docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.2.0
 ```
 
 **Any other MCP client**: run `mcp-leyes` over stdio, or `mcp-leyes --transport http --port 8000`
@@ -206,7 +206,7 @@ law as it stood on a date, Markdown), `ley://{law}/articulo/{article}@{date}`,
 flowchart LR
     A["Claude or any<br/>MCP client"] -- "stdio / HTTP" --> B["mcp-leyes<br/>tools, prompts,<br/>resources"]
     B --> C["SQLite index<br/>article spans, fingerprints<br/>and note dates per version"]
-    B --> D[("bare git clone<br/>of leyes-mx<br/>1,931 versions")]
+    B --> D[("bare git clone<br/>of leyes-mx<br/>1,933 versions")]
     C -.->|"built once from"| D
     D -- "git log<br/>git cat-file --batch" --> B
     D -- "git fetch<br/>at most once a day" --> E[("github.com/<br/>BEG-lag/leyes-mx")]
@@ -232,7 +232,7 @@ versions), so the full clone is both faster and the only way to work offline. Me
 parsed once: the line span of every article and every block of transitorios, a whitespace
 insensitive fingerprint of its text, the DOF dates cited by the Cámara's editorial notes
 (`*Párrafo reformado DOF 01-05-2019*`) and what the text says about its own validity. That
-takes about 40 s for all 1,931 versions and answers
+takes about 40 s for all 1,933 versions and answers
 "when did this article change" or "what did this reform touch" without reading every version.
 Texts are always read from git; the index only says where to look.
 
@@ -249,9 +249,16 @@ apply to its answer:
 - **Publication is not entry into force.** A version's date is the DOF publication of the reform
   it reflects. If its transitorio gives a later fixed date ("el 1 de enero de 2027"), the answer
   says before the text that it is not in force yet, since when it is, and which date to ask for
-  to read what was. A term that has to be counted ("180 calendar days") is quoted, never
-  computed. Only the main date of each decree is read: a transitorio can defer one article more
+  to read what was. A term that has to be counted ("180 calendar days") is quoted, not
+  computed, except for the decrees that leyes-mx counted by hand: the answer says so. Only the main date of each decree is read: a transitorio can defer one article more
   than the rest, so read them.
+- **Decrees that the text does not have yet.** The Cámara takes days or weeks to consolidate a
+  decree. leyes-mx lists the ones it knows of, article by article (`data/pendientes.yml`). If one
+  of them changes, adds or repeals the article asked for, the answer says it before the text,
+  with the date and the link to the DOF. The list is made by hand: no notice does not mean that
+  there is no newer decree.
+- **Laws just published.** Until the Cámara publishes a new law, its text is taken from the DOF,
+  and the answer says so.
 - **Laws that are not in force.** The Cámara still publishes laws the Supreme Court invalidated
   whole (Ley de Seguridad Interior, for example): their articles come with that notice first. The
   Ley de Ingresos and the Presupuesto only answer as in force for their own fiscal year.
@@ -259,7 +266,7 @@ apply to its answer:
   one that was abrogated (Ley de Hidrocarburos, LFTR), the server says which law did it and
   quotes the transitorio, but it does not have the old text.
 - **History starts at the oldest archived copy.** leyes-mx rebuilt the history from Internet
-  Archive captures, so most laws with history start in 2006 or before (the Ley Agraria in 1993), and 75
+  Archive captures, so most laws with history start in 2006 or before (the Ley Agraria in 1993), and 77
   laws and all the regulations have only their current text. A date before
   the oldest version is an error that says so, not a guess.
 - **Grouped reforms.** When several reforms were published between two archived copies, one
@@ -336,7 +343,7 @@ GHCR. A weekly workflow runs the live tests against the real repository.
 
 ## Limitations
 
-- **Coverage is leyes-mx's**: 320 federal laws and codes, 245 of them with history, where the
+- **Coverage is leyes-mx's**: 322 federal laws and codes, 245 of them with history, where the
   Internet Archive kept a copy, and the rest with their current text only; and 138 regulations of
   those laws, in their current text. No abrogated laws, internal regulations of agencies, NOMs,
   state law or case law.

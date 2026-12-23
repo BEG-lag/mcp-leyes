@@ -6,7 +6,8 @@ in the front matter of the current texts (``status``, ``in_force``); here they a
 text, so that they are known for every version of the history too.
 
 Only a fixed date defers a text ("entrará en vigor el 1 de enero de 2027"): the same rule as in
-leyes-mx and verifica-citas. A term that has to be counted is quoted, never computed.
+leyes-mx and verifica-citas. A term that has to be counted is quoted, never computed here. For a
+new law taken from the DOF, leyes-mx may have counted it by hand: its note says so.
 """
 
 from __future__ import annotations
@@ -105,6 +106,7 @@ class Validity:
     note: str = ""  # in the words of the Cámara
     since: date | None = None
     starts: date | None = None  # "TEXTO VIGENTE a partir del ..."
+    starts_note: str = ""  # what leyes-mx notes about that day, for a new law
     fiscal_year: int | None = None
     decrees: list[date] = field(default_factory=list)  # the ones with transitorios here
     entries: dict[date, date] = field(default_factory=dict)  # decree (DOF) -> in force

@@ -93,6 +93,29 @@ class NotFoundError(LeyesError):
 # --------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class PendingDecree:
+    """A reform already in the DOF that the text of a law does not have yet."""
+
+    note: str  # number of the note in the DOF
+    published: date
+    in_force: date | None
+    in_force_note: str
+    keys: frozenset[str]  # the articles that it changes, adds or repeals
+
+    @property
+    def url(self) -> str:
+        return f"https://sidof.segob.gob.mx/notas/docFuente/{self.note}"
+
+    def when(self, asked: date) -> str:
+        """Since when it is in force, with the note of leyes-mx about that day."""
+        text = ""
+        if self.in_force:
+            verb = "Rige desde" if self.in_force <= asked else "Entra en vigor"
+            text = f" {verb} el {dmy(self.in_force)}."
+        return text + (f" {self.in_force_note}" if self.in_force_note else "")
+
+
 @dataclass
 class Law:
     slug: str
@@ -112,6 +135,7 @@ class Law:
     last_decree_dof: date | None = None  # last reform; last_reform_dof can be new amounts
     status: str = ""  # invalidada | abrogada | nota
     behind: bool = False  # the index has a reform that the text does not
+    pending_dof: date | None = None  # a decree in the DOF that the text does not have
 
 
 @dataclass
@@ -131,6 +155,7 @@ class Pick:
     in_force: date | None = None  # the whole version is in force from this later day
     out: str = ""  # invalidada | abrogada | ejercicio: it is not in force any more
     unsure: bool = False  # it has a reform whose term has to be counted
+    decrees: list[PendingDecree] = field(default_factory=list)  # published, not in the text
 
 
 @dataclass
@@ -147,6 +172,8 @@ class ArticleText:
     since: VersionRow | None = None  # oldest version, back from this one, with the same text
     since_is_oldest: bool = False
     pending_note: str | None = None  # what the next archived version says about this article
+    alerts: list[str] = field(default_factory=list)  # a published decree changes this article
+    superseded: bool = False  # and that decree is already in force
 
 
 @dataclass
@@ -169,6 +196,7 @@ class History:
     versions_total: int
     first_version: VersionRow
     earlier_notes: list[date]  # note dates older than the first archived version
+    alerts: list[str] = field(default_factory=list)  # a published decree changes this article
 
 
 @dataclass
@@ -219,6 +247,7 @@ class SearchHit:
     score: int
     snippet: str
     link: str
+    state: str = ""  # a published decree changes it
 
 
 @dataclass
@@ -264,6 +293,7 @@ class Transitorios:
     decree_date: date | None
     blocks: list[tuple[SectionRow, str, str]]  # (section, text, link)
     nearby: list[date]
+    decree: PendingDecree | None = None  # the one asked for, when the text does not have it
 
 
 # --------------------------------------------------------------------------
@@ -341,6 +371,7 @@ class Corpus:
         self._index: Index | None = None
         self._laws: dict[str, Law] | None = None
         self._reformas: dict[str, dict | None] = {}
+        self._pending: dict[str, list[PendingDecree]] | None = None
         self._versions: dict[str, list[VersionRow]] = {}
         self._lines: OrderedDict[str, list[str]] = OrderedDict()
         self._folded: OrderedDict[int, list[tuple[SectionRow, str, str]]] = OrderedDict()
@@ -506,6 +537,7 @@ class Corpus:
         )
         index.commit()
         self._laws = None
+        self._pending = None
         self._reformas.clear()
         self._versions.clear()
         with self._cache_lock:
@@ -568,6 +600,8 @@ class Corpus:
                     and index_date not in latest.validity.header_dates
                 ),
             )
+            pending = self._decrees_after(slug, latest.dof_date)
+            laws[slug].pending_dof = max((d.published for d in pending), default=None)
         self._laws = dict(sorted(laws.items(), key=lambda kv: kv[1].position))
 
     def laws(self) -> list[Law]:
@@ -700,8 +734,43 @@ class Corpus:
                 version.info = with_listed_decrees(
                     version.info, law.abbreviation, version.dof_date, own
                 )
+            for version in cached:
+                front, v = version.front_matter, version.validity
+                # Only for a new law: in a reformed one, this date is that of the reform.
+                if v.starts is None and front.get("last_reform_dof") is None:
+                    v.starts = _as_date(front.get("in_force"))
+                    v.starts_note = str(front.get("in_force_note") or "")
             self._versions[law.slug] = cached
         return list(cached)
+
+    def pending_decrees(self) -> dict[str, list[PendingDecree]]:
+        """The decrees of ``data/pendientes.yml``, by law."""
+        if self._pending is None:
+            assert self._repo is not None
+            try:
+                data = yaml.safe_load(self._repo.show("HEAD", "data/pendientes.yml") or "")
+            except yaml.YAMLError:
+                data = None
+            out: dict[str, list[PendingDecree]] = {}
+            for entry in data if isinstance(data, list) else []:
+                day = _as_date(entry.get("published")) if isinstance(entry, dict) else None
+                if day is None:
+                    continue
+                for slug, articles in (entry.get("laws") or {}).items():
+                    decree = PendingDecree(
+                        note=str(entry.get("note") or ""),
+                        published=day,
+                        in_force=_as_date(entry.get("in_force")),
+                        in_force_note=str(entry.get("in_force_note") or "").strip(),
+                        keys=frozenset(parse_user_article(str(a)).key for a in articles),
+                    )
+                    out.setdefault(slug, []).append(decree)
+            self._pending = out
+        return self._pending
+
+    def _decrees_after(self, slug: str, day: date) -> list[PendingDecree]:
+        """An entry has no effect once the text is of that date or later."""
+        return [d for d in self.pending_decrees().get(slug, []) if d.published > day]
 
     def reformas_data(self, law: Law) -> dict | None:
         if law.slug not in self._reformas:
@@ -763,6 +832,11 @@ class Corpus:
             day = d.get("dof_date")
             if day and version.dof_date < day <= requested:
                 pending.setdefault(day, d.get("title") or "")
+        if nxt is None:
+            after = self._decrees_after(law.slug, version.dof_date)
+            pick.decrees = [d for d in after if d.published <= requested]
+            for decree in pick.decrees:
+                pending.setdefault(decree.published, f"decreto publicado, {decree.url}")
         for day in version.validity.header_dates:
             pending.pop(day, None)  # the text has it, although its version is dated before
         pick.pending = pending
@@ -789,6 +863,11 @@ class Corpus:
             )
         if requested > today_mx():
             pick.notes.append("La fecha es futura: se usa la versión más reciente disponible.")
+        if version.front_matter.get("publisher"):
+            pick.notes.append(
+                "El texto se tomó directamente del DOF, porque la Cámara de Diputados todavía no "
+                "lo publicaba en su página."
+            )
         if version.info.grouped:
             days = sorted({d.dof_date for d in version.info.decrees if d.dof_date})
             span = (
@@ -851,8 +930,11 @@ class Corpus:
             pick.in_force = v.starts
             pick.alerts.append(
                 f"**Todavía no rige al {dmy(asked)}:** entra en vigor el {dmy(v.starts)}."
+                + (f" {v.starts_note}" if v.starts_note else "")
             )
             return
+        if v.starts_note:
+            pick.alerts.append(f"**Sobre su entrada en vigor ({dmy(v.starts)}):** {v.starts_note}")
         # Decrees already in the text whose fixed date had not come.
         late = {d: e for d, e in v.entries.items() if d <= version.dof_date and e > asked}
         if late:
@@ -897,6 +979,14 @@ class Corpus:
         candidates = [v for v in versions if v.dof_date >= reform_date]
         if not candidates:
             latest = versions[-1]
+            for d in self._decrees_after(law.slug, latest.dof_date):
+                if d.published == reform_date:
+                    raise NotFoundError(
+                        f"El decreto del DOF {dmy(reform_date)} cambia, agrega o deroga "
+                        f"{len(d.keys)} artículo(s) de {law.abbreviation}, pero el texto "
+                        "consolidado todavía no lo incluye: no hay con qué compararlo."
+                        f"{d.when(today_mx())} Léelo en {d.url}"
+                    )
             raise NotFoundError(
                 f"No hay versión de {law.abbreviation} posterior al DOF {dmy(reform_date)}; la "
                 f"más reciente es la del DOF {dmy(latest.dof_date)}."
@@ -977,6 +1067,11 @@ class Corpus:
         assert version.blob
         lines = self.lines(version.blob)
         text = section_text(lines, section.line_start, section.line_end)
+        note = None
+        alerts = self._decree_alerts(pick, ref.key)
+        if pick.decrees and not alerts:
+            days = ", ".join(dmy(d.published) for d in pick.decrees)
+            note = f"El decreto del DOF {days} no menciona este artículo entre los que cambia."
         return ArticleText(
             law=law,
             pick=pick,
@@ -987,6 +1082,12 @@ class Corpus:
             link=self.link(version, section.line_start, section.line_end),
             duplicates=len(rows) - 1,
             via_range=via_range,
+            pending_note=note,
+            alerts=alerts,
+            superseded=any(
+                ref.key in d.keys and (d.in_force is None or d.in_force <= pick.requested)
+                for d in pick.decrees
+            ),
         )
 
     def article(self, law_text: str, article: str, requested: date) -> ArticleText:
@@ -1011,11 +1112,35 @@ class Corpus:
         found.pending_note = self._pending_note(found, history)
         return found
 
+    def _decree_alerts(self, pick: Pick, key: str) -> list[str]:
+        """The decrees in the DOF that change this article, with where to read them."""
+        out = []
+        for d in pick.decrees:
+            if key not in d.keys:
+                continue
+            if d.in_force and d.in_force > pick.requested:
+                head = (
+                    f"**Una reforma ya publicada cambia, agrega o deroga este artículo a partir "
+                    f"del {dmy(d.in_force)}.**"
+                )
+                when = f" {d.in_force_note}" if d.in_force_note else ""
+            else:
+                head = (
+                    "**Hay una reforma que este texto no incluye y que cambia, agrega o deroga "
+                    "este artículo.**"
+                )
+                when = d.when(pick.requested)
+            out.append(
+                f"{head} Es el decreto del DOF {dmy(d.published)}, que la Cámara de Diputados "
+                f"todavía no incorpora.{when} Léelo antes de citar el artículo: {d.url}"
+            )
+        return out
+
     def _pending_note(self, found: ArticleText, history: dict[int, SectionRow]) -> str | None:
         """Does the next archived version change this article, and can the notes say when?"""
         pick = found.pick
         if not pick.pending or pick.next is None:
-            return None
+            return found.pending_note
         nxt = history.get(pick.next.id)
         when = f"DOF {dmy(pick.next.dof_date)}"
         if nxt is not None and nxt.digest == found.section.digest:
@@ -1044,6 +1169,8 @@ class Corpus:
             f"{law.abbreviation} no tiene el artículo {ref.display} en la versión del DOF "
             f"{dmy(version.dof_date)}, la que corresponde al {dmy(pick.requested)}."
         )
+        if alerts := self._decree_alerts(pick, ref.key):
+            return f"{msg} OJO: eso no significa que no exista. " + " ".join(alerts)
         if pick.pending and pick.next is not None:
             rows = self.index.find(pick.next.id, "article", ref.key)
             cited = sorted(d for d in (rows[0].note_dates if rows else ()) if d in pick.pending)
@@ -1101,9 +1228,7 @@ class Corpus:
                         rows[v.id] = ranged[0]
         if not rows:
             latest = versions[-1]
-            pick = Pick(
-                law=law, requested=latest.dof_date, version=latest, previous=None, next=None
-            )
+            pick = self.pick(law, max(today_mx(), latest.dof_date))
             raise NotFoundError(self._not_found_message(law, pick, ref))
         events: list[HistoryEvent] = []
         prev_row: SectionRow | None = None
@@ -1173,6 +1298,11 @@ class Corpus:
             versions_total=len(versions),
             first_version=versions[0],
             earlier_notes=earlier,
+            alerts=self._decree_alerts(
+                self.pick(law, max(today_mx(), versions[-1].dof_date)), ref.key
+            )
+            if versions[-1].blob
+            else [],
         )
 
     def _text(self, version: VersionRow, row: SectionRow) -> str:
@@ -1393,6 +1523,7 @@ class Corpus:
                         score=score,
                         snippet=snippet(text, query),
                         link=self.link(pick.version, section.line_start, section.line_end),
+                        state=_changed_by(pick, section),
                     )
                 )
         hits.sort(key=lambda h: (-h.score, h.law.position, h.section.ord))
@@ -1449,6 +1580,20 @@ class Corpus:
                 )
             )
         listed_dates = {d["dof_date"] for d in decrees if d.get("dof_date")}
+        for decree in self._decrees_after(law.slug, versions[-1].dof_date):
+            if decree.published in listed_dates or (since and decree.published < since):
+                continue
+            title = f"Decreto que cambia, agrega o deroga {len(decree.keys)} artículo(s)."
+            entries.append(
+                ReformEntry(
+                    number=None,
+                    dof_date=decree.published,
+                    title=title + decree.when(today_mx()),
+                    pdf_url=decree.url,
+                    status="sin versión todavía",
+                    version=None,
+                )
+            )
         without = [
             v
             for v in versions[1:]
@@ -1503,7 +1648,12 @@ class Corpus:
             for s in chosen
         ]
         return Transitorios(
-            law=law, pick=pick, decree_date=decree_date, blocks=blocks, nearby=sorted(nearby)
+            law=law,
+            pick=pick,
+            decree_date=decree_date,
+            blocks=blocks,
+            nearby=sorted(nearby),
+            decree=next((d for d in pick.decrees if d.published == decree_date), None),
         )
 
     # ---------------------------------------------------------------- misc
@@ -1556,6 +1706,16 @@ def _parse_ref(article: str) -> ArticleRef:
         raise LeyesError(str(exc)) from exc
 
 
+def _changed_by(pick: Pick, section: SectionRow) -> str:
+    """For a search result: the published decree that changes the article."""
+    for d in pick.decrees:
+        if section.kind == "article" and section.key in d.keys:
+            if d.in_force and d.in_force > pick.requested:
+                return f"una reforma lo cambia el {dmy(d.in_force)}"
+            return f"le falta la reforma del DOF {dmy(d.published)}"
+    return ""
+
+
 _HEADING = re.compile(r"^(#{2,6})\s+(.*?)\s*$")
 _ARTICLE = re.compile(r"^art[ií]culos?\s+\d", re.IGNORECASE)
 
@@ -1598,6 +1758,7 @@ __all__ = [
     "Law",
     "LeyesError",
     "NotFoundError",
+    "PendingDecree",
     "Pick",
     "ReformDiff",
     "Reforms",
