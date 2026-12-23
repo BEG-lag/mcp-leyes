@@ -26,7 +26,8 @@ from .vigencia import entry_sentence
 
 FOOTER = (
     "_No oficial. Solo el DOF es fuente auténtica. No es asesoría legal. Textos: versiones "
-    "consolidadas de la Cámara de Diputados vía [leyes-mx](https://github.com/BEG-lag/leyes-mx)._"
+    "consolidadas de la Cámara de Diputados, o el DOF en las leyes recién publicadas, vía "
+    "[leyes-mx](https://github.com/BEG-lag/leyes-mx)._"
 )
 EFFECTIVE_NOTE = (
     "La fecha de cada versión es la de su publicación en el DOF. La entrada en vigor la fijan "
@@ -82,9 +83,11 @@ def _version_line(version: VersionRow, commit_url: str) -> str:
     return f"DOF {dmy(version.dof_date)} · {version.info.subject} · commit {commit}"
 
 
-def _state(pick: Pick) -> str:
+def _state(pick: Pick, superseded: bool = False) -> str:
     """How the version stands on the day asked for: only a text in force is "aplicable"."""
     day = dmy(pick.requested)
+    if superseded:
+        return f"anterior a una reforma ya publicada, consultado al {day}"
     if pick.in_force:
         return f"publicado al {day}, que todavía no rige (entra en vigor el {dmy(pick.in_force)})"
     if pick.out:
@@ -145,6 +148,8 @@ def render_laws(laws: list[Law], status: dict) -> str:
             last += f" (act. {dmy(law.last_reform_dof)})"
         if law.behind:
             last += f" (índice LeyesBiblio: {dmy(law.index_date)}, aún no en el texto)"
+        elif law.pending_dof:
+            last += f" (DOF {dmy(law.pending_dof)}, aún no en el texto)"
         mark = {"invalidada": " **(invalidada por la SCJN)**", "abrogada": " **(abrogada)**"}
         lines[-1] += (
             f"\n| {law.abbreviation} (`{law.slug}`) | {law.title}{mark.get(law.status, '')} | "
@@ -193,8 +198,8 @@ def render_article(
     head = [
         f"# {law.abbreviation} · {label}",
         where,
-        _alerts(pick.alerts),
-        f"Texto {_state(pick)}: versión DOF {dmy(version.dof_date)} "
+        _alerts([*a.alerts, *pick.alerts]),
+        f"Texto {_state(pick, a.superseded)}: versión DOF {dmy(version.dof_date)} "
         f"(commit {_commit(commit_url, version)}).",
     ]
     text, part = _page(a.text or "_(sin texto)_", offset, max_chars)
@@ -362,6 +367,7 @@ def render_history(h: History, *, commit_url) -> str:
     return _join(
         f"# {law.abbreviation} · historia del artículo {h.ref.display}",
         f"**{law.title}**",
+        _alerts(h.alerts),
         intro,
         *blocks,
         _warnings(notes, "Notas"),
@@ -389,9 +395,11 @@ def render_article_diff(d: ArticleDiff, *, mode: str, commit_url) -> str:
     label = normalize_space((d.new or d.old).section.label)  # type: ignore[union-attr]
     head = [
         f"# {law.abbreviation} · {label} · DOF {dmy(ov.dof_date)} → DOF {dmy(nv.dof_date)}",
-        _alerts(d.new_pick.alerts),
-        f"Comparación entre el texto {_state(d.old_pick)} (versión DOF "
-        f"{dmy(ov.dof_date)}, {_commit(commit_url(ov), ov)}) y el texto {_state(d.new_pick)} "
+        _alerts([*(d.new.alerts if d.new else []), *d.new_pick.alerts]),
+        f"Comparación entre el texto {_state(d.old_pick, bool(d.old and d.old.superseded))} "
+        "(versión DOF "
+        f"{dmy(ov.dof_date)}, {_commit(commit_url(ov), ov)}) y el texto "
+        f"{_state(d.new_pick, bool(d.new and d.new.superseded))} "
         f"(versión DOF {dmy(nv.dof_date)}, {_commit(commit_url(nv), nv)}).",
     ]
     if ov.id == nv.id:
@@ -611,9 +619,9 @@ def render_search(res: SearchResult) -> str:
         label = normalize_space(hit.section.label)
         if hit.section.kind == "transitorios":
             label = "Transitorios: " + truncate(label, 90)
-        state = res.not_in_force.get(hit.law.slug)
-        if state:
-            label += f" ({state})"
+        for state in (res.not_in_force.get(hit.law.slug), hit.state):
+            if state:
+                label += f" ({state})"
         lines.append(
             f"{n}. **{hit.law.abbreviation} · {label}** · versión DOF "
             f"{dmy(hit.version.dof_date)} · [ver]({hit.link})\n   {hit.snippet}"
@@ -716,6 +724,12 @@ def render_transitorios(
         f"Según la versión DOF {dmy(pick.version.dof_date)} (commit "
         f"{_commit(commit_url, pick.version)}), consultada al {dmy(pick.requested)}.",
     ]
+    if not t.blocks and t.decree:
+        msg = (
+            f"El texto consolidado todavía no incluye el decreto del DOF {dmy(t.decree_date)} ni "
+            f"sus transitorios.{t.decree.when(pick.requested)} Léelos en {t.decree.url}"
+        )
+        return _join(*head, msg, FOOTER)
     if not t.blocks:
         near = ", ".join(dmy(d) for d in t.nearby)
         msg = (

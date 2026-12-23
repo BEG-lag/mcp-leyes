@@ -24,8 +24,8 @@ Claude y a otros agentes de IA acceso a la ley federal mexicana *en el tiempo*: 
 de un artículo tal como estaba en cualquier fecha, cada cambio que tuvo, diffs palabra por
 palabra de lo que hizo una reforma, búsqueda de texto completo sobre las leyes como se leían un
 día determinado y la cronología de reformas de cada ley. Lee el repositorio público
-[leyes-mx](https://github.com/BEG-lag/leyes-mx), donde 320 leyes federales son archivos Markdown
-y cada una de sus 1,793 versiones es un commit de git fechado el día de su publicación
+[leyes-mx](https://github.com/BEG-lag/leyes-mx), donde 322 leyes federales son archivos Markdown
+y cada una de sus 1,795 versiones es un commit de git fechado el día de su publicación
 en el *Diario Oficial de la Federación* (DOF), además de 138 reglamentos de esas leyes con su
 texto vigente.
 
@@ -127,7 +127,7 @@ de `subcontrat "servicios especializados"`, la cronología de reformas de la LFT
 la LISR del 13-11-2026, que el día de la grabación aún no estaba consolidada, y una versión del Código de Comercio cuya
 fuente se salta el artículo 291.
 
-**Primera sincronización:** unos 40 s de indexado para 1,931 versiones (leyes y reglamentos),
+**Primera sincronización:** unos 40 s de indexado para 1,933 versiones (leyes y reglamentos),
 además de la descarga de leyes-mx desde GitHub; el caché ocupa después 91 MB. Todas las llamadas
 siguientes se responden en local, en milisegundos.
 
@@ -173,7 +173,7 @@ GitHub Container Registry, con git y una copia de leyes-mx adentro, así que res
 argumentos:
 
 ```bash
-docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.1.0
+docker run -i --rm ghcr.io/beg-lag/mcp-leyes:1.2.0
 ```
 
 **Cualquier otro cliente MCP**: ejecuta `mcp-leyes` por stdio, o
@@ -209,7 +209,7 @@ están anotadas como de solo lectura.
 flowchart LR
     A["Claude o cualquier<br/>cliente MCP"] -- "stdio / HTTP" --> B["mcp-leyes<br/>herramientas, prompts,<br/>recursos"]
     B --> C["índice SQLite<br/>rangos de líneas, huellas<br/>y fechas de notas por versión"]
-    B --> D[("clon bare de git<br/>de leyes-mx<br/>1,931 versiones")]
+    B --> D[("clon bare de git<br/>de leyes-mx<br/>1,933 versiones")]
     C -.->|"se construye una vez desde"| D
     D -- "git log<br/>git cat-file --batch" --> B
     D -- "git fetch<br/>máximo una vez al día" --> E[("github.com/<br/>BEG-lag/leyes-mx")]
@@ -235,7 +235,7 @@ Medido el 17-11-2026: clon bare completo 1.4 s, descarga perezosa de un blob 0.7
 se analiza una sola vez: el rango de líneas de cada artículo y de cada bloque de transitorios,
 una huella de su texto que ignora espacios, las fechas DOF que citan las notas editoriales de
 la Cámara (`*Párrafo reformado DOF 01-05-2019*`) y lo que el texto dice de su propia vigencia.
-Eso toma unos 40 s para las 1,931 versiones y
+Eso toma unos 40 s para las 1,933 versiones y
 permite responder "cuándo cambió este artículo" o "qué tocó esta reforma" sin leer todas las
 versiones. Los textos siempre se leen de git; el índice solo dice dónde buscar.
 
@@ -253,8 +253,15 @@ advertencias que aplican a su respuesta:
   DOF de la reforma que refleja. Si su transitorio da una fecha fija posterior («el 1 de enero de
   2027»), la respuesta dice antes del texto que todavía no rige, desde cuándo, y qué fecha pedir
   para leer lo que sí regía. Un plazo que hay que contar («ciento ochenta días naturales») se
-  cita, nunca se calcula. Sólo se lee la fecha principal de cada decreto: un transitorio puede
+  cita y no se calcula, salvo en los decretos que leyes-mx contó a mano: la respuesta lo dice. Sólo se lee la fecha principal de cada decreto: un transitorio puede
   diferir un artículo más que los demás, así que léelos.
+- **Decretos que el texto todavía no incluye.** La Cámara tarda días o semanas en consolidar un
+  decreto. leyes-mx lista los que conoce, artículo por artículo (`data/pendientes.yml`). Si alguno
+  cambia, agrega o deroga el artículo que se pide, la respuesta lo dice antes del texto, con la
+  fecha y el enlace al DOF. La lista se hace a mano: que no haya aviso no significa que no haya un
+  decreto más reciente.
+- **Leyes recién publicadas.** Mientras la Cámara no publica una ley nueva, su texto se toma del
+  DOF, y la respuesta lo dice.
 - **Leyes que no rigen.** La Cámara sigue publicando leyes que la Suprema Corte invalidó
   completas (la de Seguridad Interior, por ejemplo): sus artículos salen con ese aviso primero.
   La Ley de Ingresos y el Presupuesto sólo se dan por vigentes en su propio ejercicio.
@@ -263,7 +270,7 @@ advertencias que aplican a su respuesta:
   transitorio, pero no tiene el texto anterior.
 - **La historia empieza en la copia archivada más antigua.** leyes-mx reconstruyó la historia a
   partir de capturas del Internet Archive, así que la mayoría de las leyes con historia
-  empieza en 2006 o antes (la Ley Agraria en 1993), y 75 leyes y todos los reglamentos sólo
+  empieza en 2006 o antes (la Ley Agraria en 1993), y 77 leyes y todos los reglamentos sólo
   tienen su texto vigente. Una fecha anterior a la versión más antigua es un error que lo
   dice, no una suposición.
 - **Reformas agrupadas.** Cuando se publicaron varias reformas entre dos copias archivadas, un
@@ -340,7 +347,7 @@ GHCR. Un workflow semanal corre las pruebas en vivo contra el repositorio real.
 
 ## Limitaciones
 
-- **La cobertura es la de leyes-mx**: 320 leyes y códigos federales, 245 con historia, donde el
+- **La cobertura es la de leyes-mx**: 322 leyes y códigos federales, 245 con historia, donde el
   Internet Archive guardó copia, y el resto sólo con su texto vigente; y 138 reglamentos de esas
   leyes, con su texto vigente. No incluye leyes abrogadas, reglamentos interiores, NOM, leyes
   estatales ni jurisprudencia.
